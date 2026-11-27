@@ -1,0 +1,10 @@
+{
+  "donor": "staff_farmer",
+  "source": "WorkingAssets/NPCs/estate_family/estate_man/estate_man.blend",
+  "runtime": "characters/npcs/estate_family/estate_man.glb",
+  "body_vertices_before_uv_split": 13380,
+  "top_vertices": 1909,
+  "top_faces": 1837,
+  "body_rule": "Existing complete MakeHuman/MPFB body retained; separate opaque foundation retained; only clothing replaced",
+  "approval": "Rendered fit review required; costume is a candidate"
+}
