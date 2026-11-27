@@ -1,0 +1,23 @@
+> Historical pilot record, recovered from a905. Locations, statuses, links and capture references describe the old checkout and may no longer apply. Current layouts are described in `docs/world/household_livelihood_recovery.md`. Generated captures and reports are not retained.
+
+# Landholding estate livelihood kit
+
+Updated: 2026-10-08 IST. Status: integrated; seven headless/native routes PASS; six fresh exterior, quarters, stores, work, fields and fodder views inspected. Uses the existing Bhairavpur estate and the existing LandownerHousehold actors/service structures.
+
+## Zoning and seasonal plots
+
+The existing rent desk, ledger, waiting mats, six grain bins, household furniture, service buildings and coach horses remain. Two bins at local z4.2 and z7.5 overlapped the bed bay added by the resident-household system; moved them to rear-store z10 and z12 before mesh merging, preserving their physical/visual alignment. Partial screens separate the east-wing family/sleeping space from grain-store circulation, with a 1.4 m front opening and an arcade-side entry. Raised wrapped-record storage sits beside the account office. A small supported fodder reserve is under the front-east wing; the existing coach horses, shelter and trough supply the current livestock relationship. No cattle, stock simulation or new human actor is added.
+
+A produce sorting/staging deck is west of the gate approach, outside the central coach lane. It is a low work platform on two supported bearers. This layout does not authenticate local joinery or imply a harvesting action. Domestic roof/material forms and finer household furnishings remain inherited candidates.
+
+The six stable `EstateField0..5` IDs now carry the estate household link, processing destination and a mix of worked seedbeds, residual stubble and fallow. Removed identical green crop boxes; no unsupported ripe crop is assigned. Uneven earth and low banks use the cultivating pilot's mesh/material method at field scale. A west-side field footpath and gate-side connector give work destinations an actual route. Rainfed basis and late-June 1857 state remain provisional as in [the production brief](household_landscape_production.md). This is not enough acreage to establish an estate's full landholding or crop economics; wet/downstream/dry-margin landscapes still require separate research.
+
+## Source, ownership and verification
+
+`estate_livelihood_kit.gd` is called inside the village estate build before static merging; `village_social_places.gd` supplies the field-state changes. Existing resident/coach implementation is not edited. Screens, decks and stores merge into the estate's existing material surfaces. Estate mesh: ten material surfaces, 1,884 triangles. Six field meshes total 8,528 triangles and eight surfaces (one soil surface per plot, plus stubble material in two plots); The six plots/access paths share one cached soil material and cull at 140 m; no new active simulation or AnimationTree is introduced.
+
+Fixture `tools/world/review_estate_house.gd`: actual Player gate entry, rent office, front/rear grain stores, private quarters, work staging and side-apron-to-fields. Initial six local routes PASS; the field test failed because its starting teleport was inside a moving coach, causing the coach's obstacle stop and Player collision. Corrected the test start to the side apron, without changing coach motion/collision or teleporting between waypoints. Final seven routes PASS headless and native Metal. First two review viewpoints were occluded by a new screen and a service building; camera positions were corrected for the fresh store/field review, without altering the architecture to expose it. A usable gate still needs the normal wait/avoid behaviour when occupied by a moving coach; this is not an AI pedestrian routing system.
+
+Evidence paths: `estate_house_{headless,metal}.json`, `captures/estate_house_{exterior,quarters,stores,work,fields,fodder}.png`. A metadata test initially assumed every field had one surface; corrected it to count the additional stubble material in two plots. This was a validation expectation failure, not a failed walking route. Initial full-world shutdown reported twelve ObjectDB objects/three resources; final headless metadata run reported sixteen objects/three resources; do not claim a clean headless exit. Final art/period forms, full normal-play and wider agricultural scale-out remain open.
+
+Rendered result: storage and bed bays no longer overlap; private screens and supported work/feed reserves are visible. Grain bins remain simplified box volumes and the field patches need further ground/vegetation blending; these views are baseline placement evidence, not final historical-art approval.

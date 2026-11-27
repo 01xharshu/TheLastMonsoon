@@ -67,6 +67,7 @@ func _estate() -> void:
 		piece(estate,"GrainBin",Vector3(12,1.0,-9+i*3.3),Vector3(2,1.5,2),village.fabric[0])
 	for i in 4:
 		piece(estate,"CourtyardWaitingMat",Vector3(-5+i*3.3,.025,-7),Vector3(1,.025,1.5),village.fabric[2],false)
+	preload("res://world/suryagarh/settlements/estate_livelihood_kit.gd").new().furnish(village,estate)
 	# Worked estate plots differ from household vegetable beds in scale.
 	for i in 6:
 		var field: Node3D = village._root("EstateField%d"%i,Vector2(-288+(i%2)*11,334+(i/2)*10))

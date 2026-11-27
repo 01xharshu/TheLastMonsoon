@@ -54,6 +54,7 @@ func _build_households() -> void:
 	var receiving_angle:=-atan2(receiving_span.y,receiving_span.z)
 	var receiving_center:=Vector3(23,.12,-19)-Basis(Vector3.RIGHT,receiving_angle).y*.05
 	piece(merchant,"ReceivingStoreRamp",receiving_center,Vector3(4,.1,receiving_span.length()),stone).rotation.x=receiving_angle
+	preload("res://world/suryagarh/settlements/merchant_trade_kit.gd").new().furnish(self,merchant)
 
 	await Startup.checkpoint(self, "Preparing Suryagarh’s households…")
 	_shelter(merchant,Vector3(-9,0,24),"CoachHouse",Vector2(9,7))
