@@ -1,8 +1,9 @@
 """Compare retained runtime bodies with their MPFB donors; verify opaque foundations."""
-import json, struct, hashlib
+import json, struct, hashlib, os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+CANDIDATE_ROOT = Path(os.environ.get('TLM_ESTATE_VALIDATION_ROOT', str(ROOT))).resolve()
 
 def meshes(path):
     raw = path.read_bytes()
@@ -29,7 +30,8 @@ def meshes(path):
 
 report = {'assets': [], 'errors': [], 'scope': 'Donor topology counts and named skinned foundations; physique, opacity and rendered fit remain separate'}
 for role, donor in [('estate_woman', 'staff_woman'), ('estate_man', 'staff_farmer')]:
-    path = ROOT / f'characters/npcs/estate_family/{role}.glb'
+    path = CANDIDATE_ROOT / f'characters/npcs/estate_family/{role}.glb'
+    if not path.exists(): path = ROOT / f'characters/npcs/estate_family/{role}.glb'
     items, digest = meshes(path)
     # Household source exports retain non-human MPFB helper surfaces. Compare
     # the same physique's canonical complete, helper-free motion export.
@@ -37,6 +39,11 @@ for role, donor in [('estate_woman', 'staff_woman'), ('estate_man', 'staff_farme
     originals, _ = meshes(ROOT / f'characters/npcs/motion/{slug}/{slug}_rigged_candidate.glb')
     body = next(m for m in items if m['name'].endswith('MakeHuman_body'))
     original = next(m for m in originals if '_export_skin_' in m['name'] or '_export_full_body' in m['name'])
+    if CANDIDATE_ROOT != ROOT and path.is_relative_to(CANDIDATE_ROOT):
+        preserved, _ = meshes(ROOT / f'characters/npcs/estate_family/{role}.glb')
+        previous_body = next(m for m in preserved if m['name'].endswith('MakeHuman_body'))
+        if body['position_sha256'] != previous_body['position_sha256']:
+            report['errors'].append(role + ': candidate body differs from preserved estate physique')
     if body['vertices'] != original['vertices'] or body['triangles'] != original['triangles'] or not body['skinned']:
         report['errors'].append(role + ': complete donor topology mismatch')
     if not any('foundation' in m['name'].lower() and m['skinned'] for m in items):
@@ -49,7 +56,7 @@ for role, donor in [('estate_woman', 'staff_woman'), ('estate_man', 'staff_farme
             report['errors'].append(role + ': separate thong-style foundation missing')
     if not any('Estate fitted' in m['name'] and m['skinned'] for m in items):
         report['errors'].append(role + ': fitted cotton top missing')
-    report['assets'].append({'path': str(path.relative_to(ROOT)), 'sha256': digest, 'meshes': items, 'donor_body': original})
+    report['assets'].append({'path': str(path), 'sha256': digest, 'meshes': items, 'donor_body': original})
 report['passed'] = not report['errors']
 print('ESTATE_FAMILY_BODY', json.dumps(report))
 raise SystemExit(0 if report['passed'] else 1)
