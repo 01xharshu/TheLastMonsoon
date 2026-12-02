@@ -13,6 +13,7 @@ export_credentials.cfg
 # Blender numbered autosaves are disposable; editable .blend sources remain tracked.
 *.blend[0-9]
 *.blend[0-9][0-9]*
+*.blend@
 
 # ── Operating system ──────────────────────────────────────────
 .DS_Store
@@ -54,8 +55,12 @@ venv/
 
 # ── Build / export artifacts ─────────────────────────────────
 /export/
+/exports/
 /build/
 *.pck
+*.apk
+*.aab
+*.dmg
 *.zip
 
 # ── Logs ──────────────────────────────────────────────────────
