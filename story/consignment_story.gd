@@ -68,17 +68,47 @@ func _ready() -> void:
  dialogue_voice=AudioStreamPlayer.new();dialogue_voice.name="DialogueVoice";add_child(dialogue_voice)
  dialogue_voice.finished.connect(play_next_voice)
  name="ConsignmentStory";process_priority=105;get_tree().node_added.connect(witness_added);startup_task=Startup.begin("Preparing the consignment route…");call_deferred("configure")
+func _finish_startup() -> void:
+ Startup.finish(startup_task)
+ startup_task = -1
+
+func _fail_setup(reason: String) -> void:
+ set_meta("configuration_error", reason)
+ push_warning("Consignment unavailable: " + reason)
+ _finish_startup()
+
 func configure() -> void:
- first=get_parent().get_node("RebellionStory");player=get_parent().get_node("Player")
- if not player.has_node("ConsignmentDamageFeedback"):
-  var feedback=preload("res://story/consignment_damage_feedback.gd").new();feedback.name="ConsignmentDamageFeedback";player.add_child(feedback)
- while not first.configured:await get_tree().process_frame
- service=Actions.install(player);preload("res://world/suryagarh/tree_trunk_collision.gd").configure_terrain_support(self);route=Route.points(get_parent().layout,get_world_3d().direct_space_state);public_route_end=Route.shared_end_index(route);road_supports=Route.build(self,route)
+ var world := get_parent()
+ first = world.get_node_or_null("RebellionStory")
+ player = world.get_node_or_null("Player") as CharacterBody3D
+ if not is_instance_valid(first) or not is_instance_valid(player):
+  _fail_setup("Missing RebellionStory or Player.")
+  return
+ var deadline := Time.get_ticks_msec() + 120_000
+ while is_instance_valid(first) and not first.configured:
+  if Time.get_ticks_msec() >= deadline:
+   _fail_setup("RebellionStory did not finish setup.")
+   return
+  await get_tree().process_frame
+ if not is_instance_valid(first) or first.is_queued_for_deletion() or not is_instance_valid(player) or player.is_queued_for_deletion():
+  _fail_setup("A required story or player node was removed during setup.")
+  return
+ preload("res://world/suryagarh/tree_trunk_collision.gd").configure_terrain_support(self)
+ route = Route.points(world.layout, get_world_3d().direct_space_state)
+ public_route_end = Route.shared_end_index(route)
  for index in route.size():
   if Vector2(route[index].x,route[index].z).distance_to(Route.Data.HOLDING_ANCHOR)<.01:
    if holding_start<0:holding_start=index
    else:holding_end=index
- assert(holding_start>=0 and holding_end>holding_start,"Continuous chase circuit must close physically")
+ if route.size() < 2 or public_route_end < 0 or holding_start < 0 or holding_end <= holding_start:
+  _fail_setup("The public route or holding circuit is incomplete.")
+  return
+ if not player.has_node("ConsignmentDamageFeedback"):
+  var feedback = preload("res://story/consignment_damage_feedback.gd").new()
+  feedback.name = "ConsignmentDamageFeedback"
+  player.add_child(feedback)
+ service = Actions.install(player)
+ road_supports = Route.build(self, route)
  cart=preload("res://vehicles/horse_cart_candidate.gd").new();cart.variant=1;cart.name="ConsignmentTroopCart";cart.set_meta("player_owned",true);cart.set_meta("consignment_cart",true);cart.set_meta("npc_occupied_seats",["DriverSeat"]);add_child(cart);cart.add_to_group("live_travel_carts")
  cart.boarding.set_physics_process(false);cart.global_position=route[-1]
  var socket=Node3D.new();socket.name="ConsignmentRearSeat";socket.position=Vector3(0,1.36,3.45);socket.rotation.y=PI;cart.add_child(socket);cart.seat_sockets["ConsignmentRearSeat"]=socket
@@ -134,7 +164,7 @@ func configure() -> void:
  var presentation=preload("res://story/consignment_cart_presentation.gd").new();presentation.name="CartPresentation";add_child(presentation)
  collect_traffic(get_parent());configured=true;cart.hide();driver.hide();companion.hide()
  if restore_waiting:var saved=pending;pending={};restore_waiting=false;restore_state(saved)
- Startup.finish(startup_task)
+ _finish_startup()
 func install_pursuer(index: int) -> void:
  if index<pursuers.size():
   enable_pursuer(index,false);var old_rider=riders[index];var old_horse=pursuers[index]
@@ -425,6 +455,7 @@ func play_next_voice() -> void:
 
 func begin_celebration() -> bool:
  if stage!="chase" or defeated.size()!=7:return false
+ if player.has_method("cancel_held_interaction"):player.cancel_held_interaction()
  var domains: Array[StringName]=[&"move",&"attack",&"interact"]
  cinematic_lease=service.acquire(self,domains)
  if cinematic_lease<0:return false
@@ -494,6 +525,7 @@ func finish_celebration(delta: float) -> void:
  stage="complete";caption.hide();curtain.color.a=0;player.set_meta("story_cinematic",false);player.set_physics_process(celebration_player_physics);player.velocity=Vector3.ZERO;service.release(cinematic_lease);cinematic_lease=-1
  for i in pursuers.size():enable_pursuer(i,false)
  sync_guidance()
+ if not mission_skipped and player.has_method("play_arjun_callout"):player.play_arjun_callout("mission_complete")
 func camp_player_position() -> Vector3:
  var at: Vector3=first.sites.prompts.briefing.global_position+Vector3(1,0,1)
  var layer: int=preload("res://world/suryagarh/tree_trunk_collision.gd").TERRAIN_SUPPORT_LAYER
@@ -609,6 +641,7 @@ func resume_convoy() -> void:
  cart.boarding._sync_rider();cart.boarding.collision_body.force_update_transform()
  cart.boarding.set_physics_process(true)
 func _exit_tree() -> void:
+ _finish_startup()
  clear_celebration_mangal_cue()
  if is_instance_valid(player):player.set_meta("suppress_destination_marker",false)
  var clock=get_parent().get_node_or_null("GameTimeSystem")

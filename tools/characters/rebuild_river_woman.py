@@ -1,11 +1,13 @@
 """Rebuild retained river assets while removing all disposable build logs."""
 import os,subprocess,tempfile,argparse,time,signal,json,hashlib
+from contextlib import ExitStack
+from private_godot_project import private_project
 from collections import deque
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 GODOT='/Applications/Godot.app/Contents/MacOS/Godot'
 BLENDER='/Applications/Blender.app/Contents/MacOS/Blender'
-PREFIXES=('RIVER_POSES','RIVER_SOURCE','RIVER_LOCAL_FIT_LIMIT','RIVER_NATIVE','RIVER_INTERPOLATION','RIVER_UPPER_FAIRING','RIVER_UPPER_SEAMS','RIVER_FIT_CHECKPOINT','RIVER_CHEST_CONSTRUCTION','RIVER_CANONICAL_PHYSIQUE')
+PREFIXES=('RIVER_POSES','RIVER_SOURCE','RIVER_LOCAL_FIT_LIMIT','RIVER_NATIVE','RIVER_INTERPOLATION','RIVER_UPPER_FAIRING','RIVER_UPPER_SEAMS','RIVER_FIT_CHECKPOINT','RIVER_CHEST_CONSTRUCTION','RIVER_CANONICAL_PHYSIQUE','RIVER_FOUNDATION_CONSTRUCTION')
 def run_step(command,env,log_path):
     tail=deque(maxlen=20);pending='';failed=False
     with log_path.open('w') as sink, log_path.open('r') as reader:
@@ -49,6 +51,9 @@ def main():
     parser.add_argument('--foundation-only',action='store_true',help='Repair only the complete retained foundation')
     parser.add_argument('--canonical-foundation',action='store_true',help='Reattach intermediate foundation poses to the unchanged canonical body')
     parser.add_argument('--subdivide-foundation',action='store_true',help='Refine foundation faces with every corrective shape and skin weight retained')
+    parser.add_argument('--cut-foundation-armholes',action='store_true',help='Tailor foundation sides while preserving bust, lower garment and every correction')
+    parser.add_argument('--fit-sweeps',type=int,choices=range(1,7),help='Limit fitting sweeps for a reviewable candidate before further fitting')
+    parser.add_argument('--private-carry-workaround',action='store_true',help='Normalize unrelated carry indentation only in a disposable project')
     args=parser.parse_args()
     if (ROOT/'WorkingAssets/NPCs/river_woman/upper_rebind_checkpoint.json').exists():
         raise RuntimeError('Canonical upper rebind pending; resume python3 tools/characters/run_river_upper_rebind.py before other fitting')
@@ -62,11 +67,13 @@ def main():
             if digest.hexdigest()!=state['source_sha256']:raise RuntimeError('Pending fit checkpoint differs from editable source; reconcile before rebuilding')
             args.fair_upper=False;args.fair_posed_upper=False;args.sew_upper=False;args.remesh_chest=False;args.subdivide_upper=False
             args.subdivide_foundation=False
+            args.cut_foundation_armholes=False
             args.fit_foundation_envelope=args.fit_foundation_envelope or state.get('fit_foundation_envelope',False)
             args.foundation_only=args.foundation_only or state.get('fit_scope')=='foundation'
             args.canonical_foundation=args.canonical_foundation or state.get('canonical_foundation',False)
             print('RIVER_FIT_CHECKPOINT resuming saved source; construction already applied; completed_sweeps='+str(state['completed_sweeps']),flush=True)
-    with tempfile.TemporaryDirectory(prefix='tlm_river_build_') as folder:
+    with tempfile.TemporaryDirectory(prefix='tlm_river_build_') as folder, ExitStack() as stack:
+        project=stack.enter_context(private_project(ROOT,Path(folder),normalize_carry=True)) if args.private_carry_workaround else ROOT
         poses=str(Path(folder)/'poses.json')
         env=dict(os.environ,TLM_RIVER_POSE_OUTPUT=poses,TLM_RIVER_TEST_OUTPUT=folder)
         commands=[
@@ -100,11 +107,18 @@ def main():
         if args.foundation_only:
             final_fit[1].remove('--upper-only');final_fit[1].append('--foundation-only')
         if args.canonical_foundation:final_fit[1].append('--canonical-foundation')
+        if args.fit_sweeps:final_fit[1].extend(['--fit-sweeps',str(args.fit_sweeps)])
+        if args.cut_foundation_armholes:
+            if not args.foundation_only or not args.canonical_foundation:raise RuntimeError('Foundation armholes require --foundation-only --canonical-foundation')
+            final_fit[1].append('--cut-foundation-armholes')
         if args.subdivide_foundation:
             if not args.foundation_only or not args.canonical_foundation:raise RuntimeError('Foundation subdivision requires --foundation-only --canonical-foundation')
             final_fit[1].append('--subdivide-foundation')
         current_import=[GODOT,'--headless','--editor','--path',str(ROOT),'--log-file',str(Path(folder)/'current_import.log'),'--import']
         commands=[current_import]+final_fit if args.fit_current else commands+final_fit
+        if project!=ROOT:
+            for command in commands:
+                if command[0]==GODOT:command[command.index('--path')+1]=str(project)
         for index,command in enumerate(commands):
             if not run_step(command,env,Path(folder)/('step_%02d.log'%index)):return 1
     print('River source and runtime rebuilt; contact and visual approval remain separate.')

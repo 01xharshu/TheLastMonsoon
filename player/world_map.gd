@@ -176,6 +176,7 @@ func set_open(open: bool) -> void:
 	visible = open
 	player.set_meta("map_open",open)
 	if open:
+		player.cancel_held_interaction()
 		refresh_sites()
 		previous_mouse_mode = Input.mouse_mode
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -288,10 +289,21 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.025,0.035,0.025,0.98))
 	_update_map_area()
 	var paper := map_rect.grow(12)
-	draw_rect(paper,Color(0.86,0.81,0.66))
+	draw_rect(Rect2(paper.position+Vector2(0,5),paper.size).grow(3),Color(.012,.014,.011,.82))
+	draw_rect(paper,Color(.73,.65,.48))
+	draw_rect(paper.grow(-1),Color(.91,.85,.69),false)
+	draw_rect(paper.grow(-5),Color(.53,.43,.29),false)
+	for corner in [paper.position,paper.end,Vector2(paper.end.x,paper.position.y),Vector2(paper.position.x,paper.end.y)]:
+		var inward := Vector2(signf(paper.get_center().x-corner.x),signf(paper.get_center().y-corner.y))
+		var joint: Vector2 = corner+inward*3
+		draw_line(joint,joint+Vector2(inward.x*10,0),INK,1,true)
+		draw_line(joint,joint+Vector2(0,inward.y*10),INK,1,true)
 	map_canvas.position = map_rect.position
 	map_canvas.size = map_rect.size
 	map_canvas.queue_redraw()
+	var legend_width := map_rect.position.x-34.0
+	draw_line(Vector2(20,95),Vector2(legend_width,95),Color(.58,.44,.25),1,true)
+	draw_string(FONT,Vector2(20,81),"Map key",HORIZONTAL_ALIGNMENT_LEFT,-1,21,Color(.92,.87,.72))
 	var legend_index := 0
 	for kind in icons:
 		var at := Vector2(20,108+legend_index*minf(36,(size.y-132)/float(icons.size()-1)))

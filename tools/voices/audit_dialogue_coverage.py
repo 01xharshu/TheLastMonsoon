@@ -4,6 +4,7 @@ from pathlib import Path
 import importlib.util
 import hashlib
 import re
+import generate_inquiry_voices as story
 
 ROOT = Path(__file__).resolve().parents[2]
 source = ROOT / 'tools/voices/generate_errand_voices.py'
@@ -13,10 +14,12 @@ spec.loader.exec_module(manifest)
 expected = list(manifest.LINES)
 expected.extend((manifest.lesson_key(text), 'Ravi', text) for text in manifest.LESSONS)
 expected.extend(item for item in manifest.context_pairs() if not item[0].startswith('audition_'))
+expected.extend((story.destination(speaker, text).stem, speaker, text) for speaker, text in story.lines())
+expected = list(dict.fromkeys(name for name, _, _ in expected))
 missing = []
 unimported = []
 stale = []
-for name, _, _ in expected:
+for name in expected:
     wav = manifest.OUTPUT / (name + '.wav')
     if not wav.is_file():
         missing.append(name)

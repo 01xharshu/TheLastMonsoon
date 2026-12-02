@@ -91,7 +91,10 @@ func receive_hit(amount: float, attacker: Node, kind: String = "weapon") -> bool
 	if awareness!=null:awareness.settle_face(actor)
 	actor.set("movement_enabled",false)
 	actor.get_node("BodyCollider/BodyShape").set_deferred("disabled",true)
+	var hostile_defeat: bool = is_instance_valid(defence) and defence.active and defence.opponent == attacker
 	died.emit()
+	if hostile_defeat and is_instance_valid(attacker) and attacker.has_method("react_to_hostile_defeat"):
+		attacker.react_to_hostile_defeat(actor)
 	return true
 
 func _physics_process(_delta: float) -> void:

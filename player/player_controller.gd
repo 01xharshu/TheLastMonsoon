@@ -333,10 +333,20 @@ func _unhandled_input(
 # PHYSICS
 # =========================================================
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		cancel_held_interaction()
+
+func cancel_held_interaction() -> void:
+	if not hold_action.is_empty():
+		_hide_interaction_labels()
+
 func _physics_process(
 	delta: float
 ) -> void:
-	if health <= 0.0: return
+	if health <= 0.0:
+		if not hold_action.is_empty(): _hide_interaction_labels()
+		return
 	melee_reaction_turn_time = maxf(0.0, melee_reaction_turn_time - delta)
 	var escape_remaining := float(get_meta("river_escape_remaining", 0.0))
 	if escape_remaining > 0.0:
@@ -359,6 +369,7 @@ func _physics_process(
 		_hide_interaction_labels()
 		return
 	if get_meta("tutorial_reading",false) or get_meta("provision_shop_open",false):
+		_hide_interaction_labels()
 		velocity = Vector3.ZERO
 		survival.set_sprinting(false)
 		return
@@ -439,7 +450,7 @@ func _physics_process(
 	)
 
 
-	if (hold_target == null or hold_target.interaction_pose == "none") and not $StealthStance.is_low():
+	if (not is_instance_valid(hold_target) or hold_target.interaction_pose == "none") and not $StealthStance.is_low():
 		_handle_jump()
 
 
@@ -469,11 +480,36 @@ func _physics_process(
 	_advance_interaction_hold(delta)
 
 
+func play_arjun_callout(event: String, interval: int = 18000) -> void:
+	var callouts := get_node_or_null("ArjunCallouts")
+	if callouts == null:
+		callouts = preload("res://player/arjun_callouts.gd").new()
+		callouts.name = "ArjunCallouts"
+		add_child(callouts)
+		callouts.position = Vector3.UP * .5
+		callouts.volume_db = -7.0
+	callouts.play_event(event, interval)
+
+func react_to_hostile_defeat(victim: Node3D) -> void:
+	var threat := false
+	for person in get_tree().get_nodes_in_group("combat_actors"):
+		if person == victim or person.get_meta("dead", false) or person.get_meta("knocked_out", false):
+			continue
+		if global_position.distance_squared_to(person.global_position) > 144.0:
+			continue
+		var defence := person.get_node_or_null("SelfDefence")
+		if defence != null and defence.active and defence.opponent == self:
+			threat = true
+			break
+	play_arjun_callout("combat_threat" if threat else "combat_done", 25000)
+
 func _move_with_fall_damage() -> void:
 	var landing_speed := -velocity.y if not is_on_floor() else 0.0
 	move_and_slide()
 	if is_on_floor() and landing_speed > 9.0 and not is_swimming and not get_meta("climbing",false) and (get_meta("mounted_vehicle") if has_meta("mounted_vehicle") else null) == null:
 		take_damage(MAX_HEALTH if landing_speed >= 15.3 else (landing_speed - 9.0) * 7.0)
+	elif is_on_floor() and landing_speed >= 7.0 and not is_swimming and not get_meta("climbing",false) and get_meta("mounted_vehicle", false) in [null, false]:
+		play_arjun_callout("close_landing", 30000)
 
 func _try_walk_step(delta: float, horizontal: Vector3) -> void:
 	step_lift = move_toward(step_lift, 0.0, delta * 4.0)
@@ -841,8 +877,12 @@ func _handle_jump() -> void:
 	if get_meta("cinematic_jump_block_until_released",false):
 		if Input.is_action_pressed("jump"):return
 		remove_meta("cinematic_jump_block_until_released")
-	if Input.is_action_just_pressed("jump") and $ClimbComponent.try_start():
-		return
+	if Input.is_action_just_pressed("jump"):
+		if $ClimbComponent.start_upper_departure():
+			play_arjun_callout("risky_move", 30000)
+			return
+		if $ClimbComponent.try_start():
+			return
 
 	if (
 		Input.is_action_just_pressed(
@@ -917,8 +957,16 @@ func nearby_interactables(marker_range := 0.0) -> Array[Node]:
 			interaction_index.name="InteractionSpatialIndex";world.add_child(interaction_index)
 	return interaction_index.candidates(global_position,marker_range)
 
+func _hold_target_reachable(target: Interactable) -> bool:
+	if not is_instance_valid(target) or not target.is_inside_tree() or target.is_queued_for_deletion():
+		return false
+	if not target.interaction_available():
+		return false
+	var anchor := target.interaction_anchor() if target.is_in_group("house_doors") else target.global_position
+	return global_position.distance_to(anchor) <= target.interaction_max_distance
+
 func _update_interaction() -> void:
-	if is_instance_valid(hold_target) and hold_target.interaction_available() and Input.is_action_pressed(hold_action) and global_position.distance_to(hold_target.interaction_anchor() if hold_target.is_in_group("house_doors") else hold_target.global_position) <= hold_target.interaction_max_distance:
+	if _hold_target_reachable(hold_target) and Input.is_action_pressed(hold_action):
 		current_interactable = hold_target
 	else:
 		current_interactable = _find_interactable()
@@ -937,7 +985,9 @@ func _update_interaction() -> void:
 	interaction_overlay.set_target(current_interactable,hold_elapsed/maxf(current_interactable.hold_duration,.001) if hold_target == current_interactable else 0.0)
 
 func _begin_interaction_hold(selected: Interactable, action: String) -> void:
-	_release_hold_lease()
+	_cancel_interaction_hold()
+	if not _hold_target_reachable(selected):
+		return
 	var domains: Array[StringName]=[&"attack",&"board"]
 	if selected.interaction_pose!="none": domains.append(&"move")
 	hold_lease=get_node("ActionPermissions").acquire(selected,domains)
@@ -950,21 +1000,17 @@ func _begin_interaction_hold(selected: Interactable, action: String) -> void:
 	interaction_overlay.set_target(selected,0.0)
 
 func _advance_interaction_hold(delta: float) -> void:
-	if hold_target == null: return
-	if not is_instance_valid(hold_target) or hold_target != current_interactable or not Input.is_action_pressed(hold_action):
-		hold_target = null
-		hold_elapsed = 0.0
-		set_meta("interaction_reach",false)
-		_release_hold_lease()
+	if hold_action.is_empty():
+		return
+	if not _hold_target_reachable(hold_target) or hold_target != current_interactable or not Input.is_action_pressed(hold_action):
+		_cancel_interaction_hold()
+		interaction_overlay.set_target(null)
 		return
 	hold_elapsed += delta
 	interaction_overlay.set_target(hold_target,hold_elapsed/maxf(hold_target.hold_duration,.001))
 	if hold_elapsed >= hold_target.hold_duration:
 		var completed := hold_target
-		hold_target = null
-		hold_elapsed = 0.0
-		set_meta("interaction_reach",false)
-		_release_hold_lease()
+		_cancel_interaction_hold()
 		WorldAudio.interaction(completed)
 		completed.interact(self)
 		ControllerFeedback.pulse("interaction")
@@ -979,17 +1025,22 @@ func _release_hold_lease() -> void:
 	if permissions!=null and hold_lease>=0: permissions.release(hold_lease)
 	hold_lease=-1
 
-func _hide_interaction_labels() -> void:
+func _cancel_interaction_hold() -> void:
 	_release_hold_lease()
+	hold_target = null
+	hold_action = ""
+	hold_elapsed = 0.0
+	set_meta("interaction_reach", false)
+	set_meta("interaction_pose_kind", "none")
+
+func _hide_interaction_labels() -> void:
+	_cancel_interaction_hold()
 
 	primary_interaction_label.visible = false
 
 	secondary_interaction_label.visible = false
 	interaction_overlay.set_target(null)
 	interaction_overlay.set_river_actions(false, false)
-	hold_target = null
-	hold_elapsed = 0.0
-	set_meta("interaction_reach",false)
 
 
 # =========================================================

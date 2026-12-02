@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 folder=Path(sys.argv[sys.argv.index('--')+1])
 records=[json.loads(path.read_text()) for path in sorted(folder.glob('river_*.json'))]
 if not records:raise RuntimeError('Native intermediate poses required')
-if '--diagnose-foundation' in sys.argv and any(flag in sys.argv for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation']):
+if '--diagnose-foundation' in sys.argv and any(flag in sys.argv for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation','--cut-foundation-armholes']):
  raise RuntimeError('Read-only foundation diagnostics cannot include construction operations')
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'WorkingAssets/NPCs/river_woman/river_woman_motion.blend'))
 bpy.context.preferences.filepaths.save_version=0
@@ -38,13 +38,16 @@ if '--fit-foundation-envelope' in sys.argv and 'Retained seam-fitted river upper
  reference.name='Retained seam-fitted river upper';reference['river_source_only']=True
  bpy.context.collection.objects.link(reference);reference.hide_render=True;reference.hide_set(True)
 if objects['Fitted cotton upper base'].get('river_composite',False):objects['Woven sari pallu over blouse']=objects['Fitted cotton upper base']
-if '--subdivide-foundation' in sys.argv:
+if '--subdivide-foundation' in sys.argv or '--cut-foundation-armholes' in sys.argv:
  from river_chest_construction import remesh_chest
  from river_surface_binding import bind_surface
  foundation_obj=objects['Opaque fitted bra and thong foundation']
  rig.data.pose_position='REST'
  for key in foundation_obj.data.shape_keys.key_blocks:key.value=0
- remesh_chest(foundation_obj,subdivide_only=True,foundation=True)
+ if '--subdivide-foundation' in sys.argv:remesh_chest(foundation_obj,subdivide_only=True,foundation=True)
+ if '--cut-foundation-armholes' in sys.argv:
+  from river_foundation_construction import cut_armholes
+  cut_armholes(foundation_obj)
  masks=[(modifier,modifier.show_viewport) for modifier in body.modifiers if modifier.type=='MASK']
  for modifier,_ in masks:modifier.show_viewport=False
  bpy.context.view_layer.update();ev=body.evaluated_get(bpy.context.evaluated_depsgraph_get());mesh=ev.to_mesh()
@@ -112,7 +115,7 @@ if '--cloth-align-only' in sys.argv:
  raise SystemExit(0)
 checkpoint=ROOT/'WorkingAssets/NPCs/river_woman/fit_checkpoint.json'
 prior_checkpoint=json.loads(checkpoint.read_text()) if checkpoint.exists() else {}
-operations=[flag for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation'] if flag in sys.argv] or prior_checkpoint.get('operations',[])
+operations=[flag for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation','--cut-foundation-armholes'] if flag in sys.argv] or prior_checkpoint.get('operations',[])
 diagnostic='--diagnose-foundation' in sys.argv
 if diagnostic and '--canonical-foundation' not in sys.argv:
  raise RuntimeError('Foundation diagnostic requires canonical reattachment')
@@ -141,8 +144,10 @@ def save_fit_checkpoint(completed_sweeps):
  temporary=checkpoint.with_suffix('.tmp');temporary.write_text(json.dumps(state,indent=2)+'\n');temporary.replace(checkpoint)
  rig.data.pose_position='POSE'
  print('RIVER_FIT_CHECKPOINT',state['completed_sweeps'],state['source_sha256'],flush=True)
-if any(flag in sys.argv for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation']):save_fit_checkpoint(0)
-for sweep in range(6 if '--foundation-only' in sys.argv or '--finish-upper' in sys.argv else 3):
+if any(flag in sys.argv for flag in ['--fair-upper','--fair-posed-upper','--sew-upper','--remesh-chest','--subdivide-upper','--subdivide-foundation','--cut-foundation-armholes']):save_fit_checkpoint(0)
+sweeps=int(sys.argv[sys.argv.index('--fit-sweeps')+1]) if '--fit-sweeps' in sys.argv else (6 if '--foundation-only' in sys.argv or '--finish-upper' in sys.argv else 3)
+if not 1<=sweeps<=6:raise ValueError('Fit sweeps must be between 1 and 6')
+for sweep in range(sweeps):
  changed=0;worst=0.0
  for record in records if sweep%2==0 else reversed(records):
   apply_river_pose(rig,record['bones'],c,corrections)

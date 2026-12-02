@@ -56,3 +56,19 @@ Latest fresh `--city-budget --import-timeout 600`: import PASS55.8s, reverse fix
 | Bazaar |149.185|224.028|188|
 
 Frame budget FAIL against33.3ms for30FPS. GPU timer0 is unavailable and these measurements do not attribute global cost to traffic. No generated output remains. Keep earlier intermittent15/16 and14/16 failures as history; this repaired snapshot passes the current30-second sample. Sustained loops/boarding/contact, garment action review and performance remain OPEN; preserve their existing owners and the deferred FPS scope.
+
+## Sustained validation continuation — 2026-11-28
+
+Validator/runner now accept --sample-seconds30–600 (default30) and optional headless --fixed-fps10 (default20; native timing unaffected), print ten-second stationary-translation diagnostics and correctly label sample times. Fixture calendar advances within daylight rather than holding a hired porter indefinitely; cinematic clock controls are released only inside this disposable test.
+
+Current-source/cache-reuse120s check exit0/186.2s:188/188 pedestrians,16/16 carts,17/20 patrols, seven compound and four post-release station duties progressed. Aggregate progress does not establish continuous routes: GovernmentHouseRoad_10 remained stationary for110s; four walkers for70–100s. Combined285-walker density reached11 neighbours within6m. These remain unresolved. Earlier frozen-clock120s run failed187/188 because an active20-game-minute hired shift could never expire; no production livelihood change made.
+
+Passenger follow-up headless exit1: speaking-head-motion assertion failed; boarding/idle/moving seat-contact assertions otherwise had no failures (pelvis~7.2e-7m, ankle~5.3e-7m). Native follow-up skipped. Next inspect speech fixture timing/pose, then diagnose persistent translation holds. Only reusable test code changed; no clothing, body, counts or runtime traffic assets altered in this pass. Disposable output and saves removed.
+
+## Sustained traffic repairs — 2026-12-03 IST
+
+The active traffic fixes preserve the 188 pedestrians, 20 additional police and 16 carts, their routes and full MPFB bodies. Cart recovery can attempt a bounded forward escape when reversing is obstructed; both directions require supported, swept motion. Existing shop stone/veranda floors are registered once as walkable support while retaining collision. Walkers leaving a cart safety envelope can continue away instead of mutually waiting with the cart. Already overlapping upright pedestrian capsules may separate in small supported steps only when distance from every overlapping peer increases and all other solids remain clear. Nearby separation uses the actual frame delta.
+
+Focused main-source checks repeated December 3: cart/pedestrian pacing 10 cases PASS; real MPFB peer separation PASS (0.3633m, including small-frame bound, wall and missing-ground rejection); recorded Government House cart escape PASS (2.543m actual travel); MPFB shop crossing PASS (7.259m travel, 0.16m raised paving). These checks do not establish full-city sustained movement or visual clothing/contact quality. The previous 120-second city repetition ended at 100 seconds without a final result; a fresh full repetition is in progress.
+
+Passenger speech fixture timing was corrected November 29 to observe the actual wall-clock speech envelope. Headless and native Metal boarding, speech motion and moving-seat assertions passed; no driver animation code changed. This supersedes the November 28 speech-fixture failure, without granting whole-world performance or garment approval.

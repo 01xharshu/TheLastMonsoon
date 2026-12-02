@@ -4,6 +4,8 @@ extends AnimationTree
 
 ## Optional clips baked to the existing skeleton and AnimationPlayer root.
 @export var retargeted_locomotion: AnimationLibrary
+var retargeted_melee: AnimationLibrary
+var guard_blend := 0.0
 
 var air_blend := 0.0
 var ground_blend := 0.0
@@ -71,6 +73,64 @@ func _motion_override(name: String, fallback: Animation, source: AnimationPlayer
 	return clip
 
 
+func _melee_clip(name: String, source: AnimationPlayer) -> Animation:
+	var idle := source.get_animation("idle")
+	var fallback := preload("res://player/melee_motion.gd").make(skeleton, idle, name)
+	if retargeted_melee == null or not retargeted_melee.has_animation(name):
+		return fallback
+	var candidate := retargeted_melee.get_animation(name)
+	if not _valid_locomotion_clip(candidate, source):
+		push_warning("Arjun: invalid retargeted %s clip; using built-in motion" % name)
+		return fallback
+	for track in candidate.get_track_count():
+		if candidate.track_get_type(track) != Animation.TYPE_ROTATION_3D or not candidate.track_is_enabled(track):
+			continue
+		var path := candidate.track_get_path(track)
+		var bone_name := String(path.get_subname(0))
+		var output := fallback.find_track(path, Animation.TYPE_ROTATION_3D)
+		var idle_track := idle.find_track(path, Animation.TYPE_ROTATION_3D)
+		var bone := skeleton.find_bone(bone_name)
+		var rest := skeleton.get_bone_pose_rotation(bone)
+		var fist_side := "_l" if name == "punch_left" else "_r"
+		var weapon_arm := bone_name in ["upperarm_r", "lowerarm_r", "hand_r"]
+		var preserves_fist_path := name.begins_with("punch") and (
+			bone_name.begins_with("spine_") or bone_name in ["upperarm" + fist_side, "lowerarm" + fist_side]
+		)
+		if output < 0:
+			output = fallback.add_track(Animation.TYPE_ROTATION_3D)
+			fallback.track_set_path(output, path)
+		var rotations: Array[Quaternion] = []
+		for sample in range(33):
+			var phase := sample / 32.0
+			var time := phase * fallback.length
+			var base := rest
+			if fallback.track_get_key_count(output) > 0:
+				base = fallback.rotation_track_interpolate(output, time)
+			elif idle_track >= 0:
+				base = idle.rotation_track_interpolate(idle_track, 0.0)
+			var weight := smoothstep(0.0, 0.22, phase) * (1.0 - smoothstep(0.76, 1.0, phase))
+			if name == "block":
+				weight *= 0.30 if bone_name.contains("arm_") else 0.55
+			if name == "sword":
+				# Equipment solves the weapon arm against the swept blade path.
+				weight *= 0.0 if weapon_arm else 0.65 if bone_name.ends_with("_l") else 0.35
+			if name == "knife":
+				# Keep the existing wrist-to-blade path during the damage window.
+				if weapon_arm or bone_name.begins_with("spine_"):
+					weight *= 0.35 * (1.0 - smoothstep(0.18, 0.28, phase) * (1.0 - smoothstep(0.82, 0.94, phase)))
+				else:
+					weight *= 0.65
+			# The built-in fist path already agrees with the short, physical hit window.
+			if preserves_fist_path:
+				weight *= 1.0 - smoothstep(0.24, 0.38, phase) * (1.0 - smoothstep(0.64, 0.78, phase))
+			rotations.append(base.slerp(candidate.rotation_track_interpolate(track, phase * candidate.length), weight))
+		while fallback.track_get_key_count(output) > 0:
+			fallback.track_remove_key(output, fallback.track_get_key_count(output) - 1)
+		for sample in rotations.size():
+			fallback.rotation_track_insert_key(output, fallback.length * sample / 32.0, rotations[sample])
+	return fallback
+
+
 func configure(model: Node3D) -> bool:
 	var players := model.find_children("*", "AnimationPlayer", true, false)
 	if players.is_empty():
@@ -114,7 +174,7 @@ func configure(model: Node3D) -> bool:
 	library.add_animation("detention_arrest", _detention_clip(source.get_animation("idle"), true))
 	library.add_animation("detention_wait", _detention_clip(source.get_animation("idle"), false))
 	for action in ["punch","punch_left","kick","jump_kick","grapple","sword","knife","hit","block","dodge"]:
-		library.add_animation(action,preload("res://player/melee_motion.gd").make(skeleton,source.get_animation("idle"),action))
+		library.add_animation(action, _melee_clip(action, source))
 	library.add_animation("ground_idle",preload("res://player/ground_idle_motion.gd").make(skeleton,source.get_animation("idle")))
 	for beat in ["look","scratch","clothes","stretch"]:
 		library.add_animation("idle_"+beat,preload("res://player/long_idle_clips.gd").make(skeleton,source.get_animation("idle"),beat))
@@ -529,9 +589,16 @@ func update_detention(delta: float, amount: float, arrested: bool, speed: float 
 	set("parameters/detention_pose/blend_amount", move_toward(mode_weight, 1.0 if arrested else 0.0, delta*1.5))
 	advance(delta)
 
-func set_melee(action: int, progress: float) -> void:
+func set_melee(action: int, progress: float, delta: float = 1.0) -> void:
+	var guarding := action == 8 and progress >= 0.0
+	guard_blend = move_toward(guard_blend, 1.0 if guarding else 0.0, delta * 12.0)
+	if progress < 0.0 and guard_blend > 0.0:
+		action = 8
+		progress = 0.5
+	elif not guarding:
+		guard_blend = 0.0
 	(tree_root as AnimationNodeBlendTree).get_node("melee").filter_enabled=action < 2 or (action >= 4 and action != 9)
-	set("parameters/melee/blend_amount",1.0 if progress >= 0.0 else 0.0)
+	set("parameters/melee/blend_amount", guard_blend if action == 8 else 1.0 if progress >= 0.0 else 0.0)
 	set("parameters/melee_action/blend_position",float(action))
 	if progress >= 0.0:
 		set("parameters/melee_seek/seek_request",clampf(progress,0,1)*(.45 if action==7 else .5 if action==8 else .42 if action==9 else .68 if action==5 else .55 if action==6 else 1.2 if action == 4 else .52 if action >= 2 else .42))

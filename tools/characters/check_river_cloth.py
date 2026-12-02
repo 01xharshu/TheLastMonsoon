@@ -11,9 +11,10 @@ def main():
     parser.add_argument('--foundation-fit',action='store_true',help='Measure inward-audit-independent foundation separation on the same snapshots')
     parser.add_argument('--body-only',action='store_true',help='Check body self-contact and actual hand/foot targets before garment rebaking')
     parser.add_argument('--skin-triangles',action='store_true',help='Audit actual lower-wrap and full-body triangle crossings')
+    parser.add_argument('--private-carry-workaround',action='store_true',help='Normalize unrelated carry indentation only in disposable project')
     args=parser.parse_args()
     if args.body_only and (args.layers or args.foundation_fit):parser.error('--body-only cannot audit garment layers')
-    with tempfile.TemporaryDirectory(prefix='tlm_river_contact_') as folder, private_project(ROOT,Path(folder)) as project:
+    with tempfile.TemporaryDirectory(prefix='tlm_river_contact_') as folder, private_project(ROOT,Path(folder),normalize_carry=args.private_carry_workaround) as project:
         env=dict(os.environ,TLM_RIVER_TEST_OUTPUT=folder)
         commands=[
             [GODOT,'--headless','--path',str(project),'--log-file',str(Path(folder)/'native.log'),'--script','res://tools/characters/export_river_test_surfaces.gd'],

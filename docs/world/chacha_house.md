@@ -8,7 +8,7 @@ The plan has a front veranda with operable paired timber doors, enclosed courtya
 
 Chacha reuses the existing MakeHuman household merchant source/export and its independent walk/idle AnimationTree. He approaches along the side of the entrance when Arjun enters the courtyard, opens a six-line timed exchange about Dev before offering weapons, and returns to his room. This introduces the advice that bare hands are inadequate against armed men and directs Arjun to the weapons. The advice can be replayed by interacting with Chacha; its first encounter state is saved. His root follows the indoor-to-courtyard height transition, with a shallow doorway threshold. He turns gradually toward Arjun and blends a small right-arm speaking gesture through a filtered AnimationTree overlay installed after the shared combat graph. Dead or knocked-out actors do not continue the advice route. The reused appearance remains a candidate.
 
-The inner room has persistent family stock: talwar, utility knife, spear and smoke pouches. Holding E collects/equips a weapon; later interactions equip the owned weapon without adding duplicates or reporting theft. Sword and knife lie on the shelf; the spear has separate wall supports. Smoke pouches refill to three at this station. Rack objects remain available across saves; they do not use the one-time Company/police weapon-pickup ledger.
+The inner room holds a talwar, utility knife, spear and a one-time bundle of three smoke pouches. Keep and Equip both remove the chosen weapon from its world placement. Use the weapon wheel to switch between collected weapons. The save records each collected placement, including the pouch bundle after all pouches have been used. Older saves infer collected placements from the saved inventory.
 
 Talwar and knife retain existing combat behavior. The spear has a hand attachment, finger grip, upright rest, eased thrust and a single damage check constrained to its visible reach. The wrist follows the shaft through carry and thrust, using the camera right direction to avoid a flip at full extension. The family-kit component runs after the character pose update. Weapon-wheel entries allow spear selection and smoke use; keyboard shortcuts are 7 for spear and B for smoke. Existing 1/5 shortcuts select sword/knife, and G or the wheel can stow the spear. The first-person view mirrors the spear from the same posed hand attachment. Inventory, selected spear, smoke count and first advice state use the existing save system.
 
@@ -20,8 +20,8 @@ Implementation is in `world/suryagarh/settlements/chacha_house.gd`, `chacha_acto
 
 1. Open the field map, choose Chacha’s House and follow the western Bhairavpur lane to its courtyard.
 2. Let Chacha approach and finish his advice; enter the front doorway and continue through the passage to the inner room.
-3. Hold E at each weapon/pouch. Return to an already collected weapon to equip it again; check that inventory does not gain duplicates.
-4. Select spear in the weapon wheel or press 7, attack, then switch to talwar/knife. Use B or the smoke wheel entry while escaping. Return to replenish pouches.
+3. Hold E at each weapon/pouch. Choose Keep or Equip and check that the weapon disappears from the shelf. Use the weapon wheel to equip it later.
+4. Select spear in the weapon wheel or press 7, attack, then switch to talwar/knife. Use B or the smoke wheel entry while escaping. The three pouches from Chacha are a one-time supply.
 5. Walk from the kitchen to the indoor stairs, reach the roof, descend and leave through the courtyard. Also approach the stair opening from the roof.
 6. Save and load with spear selected and with fewer than three smoke pouches; verify the selection/count and return to the rack.
 

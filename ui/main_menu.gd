@@ -14,6 +14,7 @@ var continuation: Button
 var play_button: Button
 var page := "main"
 var action_hint: Label
+var journey_error := ""
 var footer: Label
 var transition_cover: ColorRect
 var transitioning := false
@@ -61,6 +62,7 @@ func _ready() -> void:
 	add_child(content_root)
 
 	_build_main_panel()
+	_show_journey_recovery.call_deferred()
 
 	# Centre column
 	var centre := CenterContainer.new()
@@ -101,10 +103,20 @@ func _build_footer() -> void:
 
 func _update_hint(action: String) -> void:
 	if is_instance_valid(action_hint):
-		action_hint.text = ACTION_HINTS.get(action, "")
+		action_hint.text = journey_error if not journey_error.is_empty() else ACTION_HINTS.get(action, "")
+
+func _show_journey_recovery() -> void:
+	var tree := get_tree()
+	if not tree.has_meta("journey_recovery_message"):
+		return
+	journey_error = tree.get_meta("journey_recovery_message")
+	tree.remove_meta("journey_recovery_message")
+	if is_instance_valid(action_hint):
+		action_hint.text = journey_error
 
 func _begin_journey(slot: int) -> void:
 	if transitioning: return
+	journey_error = ""
 	transitioning = true
 	var loading := preload("res://ui/journey_loading.gd").new()
 	get_tree().root.add_child(loading)
@@ -119,6 +131,7 @@ func _begin_journey(slot: int) -> void:
 			column.move_child(message, 1)
 		else:
 			show_main()
+			journey_error = reason
 			action_hint.text = reason
 
 func _request_new_game() -> void:

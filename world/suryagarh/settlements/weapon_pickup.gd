@@ -19,12 +19,9 @@ func interact(actor: CharacterBody3D) -> void:
 func collect(actor: CharacterBody3D, equip:=true) -> void:
 	if taken or actor.global_position.distance_to(global_position)>3.0: return
 	if (actor.get_meta("mounted_vehicle") if actor.has_meta("mounted_vehicle") else null)!=null or actor.get_meta("climbing",false): return
-	if actor.inventory.has_item(weapon_id):
-		if equip:_equip(actor)
-		actor.inventory.message_requested.emit(("Equipped " if equip else "Already carrying ") + weapon_id.capitalize())
-		return
-	if not actor.inventory.add_item(weapon_id,1): return
-	preload("res://player/ammunition_loadout.gd").grant_for_weapon(actor, weapon_id)
+	if not actor.inventory.has_item(weapon_id):
+		if not actor.inventory.add_item(weapon_id,1): return
+		preload("res://player/ammunition_loadout.gd").grant_for_weapon(actor, weapon_id)
 	taken = true
 	var owner: Node = get_parent()
 	while owner != null and owner.name != "DistrictPolice": owner=owner.get_parent()

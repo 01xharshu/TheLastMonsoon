@@ -25,6 +25,11 @@ func box(color: Color, edge: Color, width: int = 1) -> StyleBoxFlat:
 	style.bg_color = color
 	style.border_color = edge
 	style.set_border_width_all(width)
+	if width > 0:
+		style.shadow_color = Color(.015,.018,.014,.55)
+		style.shadow_size = 4
+		style.shadow_offset = Vector2(0,2)
+		style.set_corner_radius_all(2)
 	style.content_margin_left = 18
 	style.content_margin_right = 18
 	style.content_margin_top = 9
@@ -243,7 +248,8 @@ func _draw() -> void:
 	if tutorial_reveal >= 7 and (tutorial == null or tutorial.blink_on(7)):
 		# Thin framed health strip follows the reference; delayed fill makes damage readable.
 		var track := Rect2(270,size.y-95,140,7)
-		draw_rect(track.grow(2),Color(0.025,0.03,0.025,0.8))
+		draw_rect(Rect2(track.position+Vector2(-3,-1),track.size+Vector2(6,6)),Color(.012,.015,.011,.53))
+		draw_rect(track.grow(2),Color(0.025,0.03,0.025,0.9))
 		draw_rect(track.grow(1),Color(IVORY,0.42),false,1)
 		draw_rect(track,Color(0.10,0.12,0.10,0.8))
 		var fraction: float = clampf(health/player.MAX_HEALTH,0,1)

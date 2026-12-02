@@ -4,6 +4,7 @@ class EmptyInventory extends Node:
 	func is_open() -> bool: return false
 class ReviewPlayer extends CharacterBody3D:
 	var inventory_ui := EmptyInventory.new()
+	var health := 100.0
 	func _exit_tree() -> void: inventory_ui.free()
 var failures: Array[String] = []
 func _initialize() -> void: run.call_deferred()
@@ -31,8 +32,10 @@ func run() -> void:
 	current_scene.show_main()
 	current_scene.play_button.pressed.emit()
 	if current_scene != null and current_scene.page == "new_game":
-		for button in current_scene.column.get_children():
-			if button is Button and button.text == "Confirm":button.pressed.emit();break
+		for button in current_scene.column.find_children("*","Button",true,false):
+			if button.text == "Confirm":
+				button.pressed.emit()
+				break
 	await scene_changed
 	while preload("res://systems/world_startup.gd").current != null:await process_frame
 	for frame in 4:await process_frame

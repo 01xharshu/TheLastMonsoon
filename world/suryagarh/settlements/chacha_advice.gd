@@ -5,7 +5,7 @@ const LINES := [
 	{"speaker":"Chacha","text":"I worry about him too. But promise me you will be careful.","seconds":5.5},
 	{"speaker":"Chacha","text":"If armed men stand in your way, bare hands will not protect you.","seconds":5.5},
 	{"speaker":"Chacha","text":"Take my talwar, knife or spear from the inner room. Choose what you can handle.","seconds":6.0},
-	{"speaker":"Chacha","text":"Take smoke pouches for your escape. Return here whenever you need to equip your weapons again.","seconds":7.0}
+	{"speaker":"Chacha","text":"Take smoke pouches for your escape. Once you take a weapon, you can equip it from your weapon wheel.","seconds":7.0}
 ]
 var current_speaker := ""
 var speaking := false

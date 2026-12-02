@@ -13,7 +13,8 @@ BRITISH = {'District officer': 'bm_george', 'First official': 'bm_lewis',
            'British male': 'bm_george', 'British female': 'bf_emma', 'Soldier': 'bm_lewis'}
 INDIAN = {'Arjun': 'Raghav', 'Station officer': 'Dinesh', 'Chacha': 'Ravi',
           'Indian male': 'Raghav', 'Indian female': 'Meera', 'Mangal Pandey': 'Kabir', 'Mangal': 'Kabir',
-          'Driver': 'Vikas', 'Witness': 'Aakash', 'Village protector': 'Tarun', 'Fighter': 'Dinesh'}
+          'Driver': 'Vikas', 'Witness': 'Aakash', 'Village protector': 'Tarun', 'Fighter': 'Dinesh',
+          'First resident': 'Aakash', 'Second resident': 'Dinesh'}
 
 
 def lines():
@@ -52,6 +53,8 @@ def lines():
     pairs.extend(('Mangal Pandey', text) for text in re.findall(r'"Mangal Pandey: ([^"\n]+)"', rebellion))
     pairs.extend(('Driver', f'We’re in {place}. Mind your step!')
                  for place in ('Bhairavpur', 'Police Station'))
+    passage = (ROOT / 'story/opening_cart_passage.gd').read_text()
+    pairs.extend(re.findall(r'\["(First resident|Second resident)", "([^"\n]+)"\]', passage))
     pairs.extend((speaker, text)
                  for speaker in ('British male', 'British female', 'Indian male', 'Indian female')
                  for text in ('Good morning.', 'How is your family?'))

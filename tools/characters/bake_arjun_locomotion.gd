@@ -32,16 +32,21 @@ func bake() -> void:
 	var target_path := target_player.get_node(target_player.root_node).get_path_to(target_rig)
 	var library := AnimationLibrary.new()
 	for name in config.clips:
-		if name not in ["walk", "run", "jump_rise", "jump_fall", "swim_idle", "swim_forward", "climb_leap", "climb_catch", "climb_hang"] or not source_player.has_animation(config.clips[name]):
-			fail("Missing or unsupported locomotion clip: " + str(name))
+		if name not in ["walk", "run", "jump_rise", "jump_fall", "swim_idle", "swim_forward", "climb_leap", "climb_catch", "climb_hang", "punch", "punch_left", "kick", "block", "sword", "knife"] or not source_player.has_animation(config.clips[name]):
+			fail("Missing or unsupported motion clip: " + str(name))
 			return
 		var input_name: String = config.clips[name]
 		var clip := Animation.new()
 		clip.length = source_player.get_animation(input_name).length
-		clip.loop_mode = Animation.LOOP_LINEAR
+		clip.loop_mode = Animation.LOOP_NONE if name in ["punch", "punch_left", "kick", "block", "sword", "knife"] else Animation.LOOP_LINEAR
+		var mirrored: bool = config.get("mirrored_clips", []).has(name)
+		var reflection := Basis.from_scale(Vector3(-1.0, 1.0, 1.0)) if mirrored else Basis.IDENTITY
 		var bindings: Array[Dictionary] = []
 		for bone in config.bones:
-			var from := source_rig.find_bone(config.bones[bone])
+			var source_bone: String = config.bones[bone]
+			if mirrored and source_bone.get_extension() in ["l", "r"]:
+				source_bone = source_bone.get_basename() + (".l" if source_bone.ends_with(".r") else ".r")
+			var from := source_rig.find_bone(source_bone)
 			var to := target_rig.find_bone(bone)
 			if from < 0 or to < 0:
 				fail("Unknown mapped bone: " + str(bone))
@@ -51,7 +56,7 @@ func bake() -> void:
 			var source_rest := source_rig.get_bone_global_rest(from).basis.orthonormalized()
 			var target_rest := target_rig.get_bone_global_rest(to).basis.orthonormalized()
 			bindings.append({"from":from, "track":track,
-				"alignment":(target_rest.inverse() * source_rest).get_rotation_quaternion(),
+				"alignment":target_rest.inverse() * reflection * source_rest,
 				"source_rest":source_rig.get_bone_rest(from).basis.orthonormalized().get_rotation_quaternion(),
 				"target_rest":target_rig.get_bone_rest(to).basis.orthonormalized().get_rotation_quaternion()})
 		source_rig.reset_bone_poses()
@@ -61,9 +66,10 @@ func bake() -> void:
 			var time := clip.length * frame / frames
 			source_player.seek(time, true)
 			for binding in bindings:
-				var alignment: Quaternion = binding.alignment
+				var alignment: Basis = binding.alignment
 				var delta: Quaternion = binding.source_rest.inverse() * source_rig.get_bone_pose_rotation(binding.from)
-				var rotation: Quaternion = binding.target_rest * alignment * delta * alignment.inverse()
+				var transformed := alignment * Basis(delta) * alignment.transposed()
+				var rotation: Quaternion = binding.target_rest * transformed.get_rotation_quaternion()
 				clip.rotation_track_insert_key(binding.track, time, rotation.normalized())
 		source_player.stop()
 		library.add_animation(name, clip)

@@ -42,6 +42,14 @@
 
 - Reuse terrain/forest visibility and LOD and `systems/simulation_budget.gd` for new autonomous content. Keep nearby interactions/combat at full rate; accumulate elapsed time for remote updates, retain schedules/identity/save state and swept obstacle checks, and restore immediately on approach. Cache world references during setup, scope caches to the world, amortise spawning, and keep expensive work out of frame loops. Activate optional effects by region; never suspend a quest/save owner or remove collision merely because it is distant. Measure native frame times at the actual 3D budget before accepting batching or pooling.
 
+## World population optimization rule
+
+- Keep one fair, world-scoped materialization budget shared by population owners. Bound expensive actor creation per rendered frame, carry denied work forward and prevent starvation at low frame rates. Preserve nearby spawn priority and saved vehicle/quest restoration; diagnostics may compare the original uncapped behavior explicitly.
+- Preserve authored population counts, stable identities, routes, daily work, conversations, health/incapacitation and save/Continue state. Remote people may remain logical records until their region is approached; already instantiated quest/service owners and their collision must remain valid.
+- Reuse `systems/simulation_budget.gd` and existing visibility/LOD. Nearby interactions, combat and active story actors run at full rate. Accumulate remote elapsed time, retain swept movement/support checks and restore full behavior immediately on approach or essential-state promotion.
+- Cache actor inputs and world references during setup. Scope caches to the owning world; use weak requests for scheduling and clear departed/cancelled work. Avoid recurring global tree scans, repeated imported-mesh readbacks and quadratic crowd/traffic searches in frame loops. Preserve complete MakeHuman/MPFB bodies and clothing sources.
+- Measure combined populations across owners, including density, movement, materialization stalls and save restoration. Compare native before/after frame distributions at the same actual 3D resolution, quality, camera path and population state, without competing native checks. Headless/component results do not establish whole-world FPS or visual/contact approval; retain honest failures and delete disposable test output.
+
 ## Period world design and travelled paths
 
 - World elements must fit the established1856–1859 Indian setting. Author structures, props, roads, materials and construction details for their region and purpose; do not introduce modern-looking concrete slabs, asphalt, road markings, street furniture, fixtures or other modern elements.

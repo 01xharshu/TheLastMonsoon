@@ -24,7 +24,5 @@ func run() -> void:
  check(wind.sample(Vector3.ZERO).length()>0.0,'world wind sample drives cloth')
  check(get_nodes_in_group('wind_flags').size()>0,'live flags registered')
  check(wind.ambience.playing,'wind loop active')
- preload('res://tools/test_audio_cleanup.gd').stop(root)
- await preload('res://tools/test_audio_cleanup.gd').settle(self)
  print('AUDIO WIND: '+('PASS' if failures.is_empty() else 'FAIL'))
- quit(0 if failures.is_empty() else 1)
+ await root.get_node("SaveManager").quit_game(0 if failures.is_empty() else 1)

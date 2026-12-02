@@ -24,7 +24,7 @@ func run() -> void:
 		var probe_text:=OS.get_environment("TLM_RIVER_BODY_PROBE")
 		var probe=JSON.parse_string(probe_text) if not probe_text.is_empty() else null
 		if probe is Dictionary:
-			for property in ["work_hip_forward","work_drop","work_spine1","work_spine2","work_knee_height","work_knee_forward","work_knee_spread","seated_knee_spread","work_foot_spread","seated_foot_spread","seated_foot_forward"]:
+			for property in ["work_hip_forward","work_drop","work_spine1","work_spine2","work_knee_height","work_knee_forward","work_knee_spread","seated_knee_spread","work_foot_spread","seated_foot_spread","seated_foot_forward","work_elbow_forward","work_elbow_height","work_elbow_spread","work_pot_forward","work_parked_forward"]:
 				if probe.has(property):woman.set(property,float(probe[property]))
 		woman.home=Vector3.ZERO;woman.bank=Vector3(0,0,-4);woman.water_level=-.03
 		if not OS.get_environment("TLM_RIVER_ACTOR_SCALE").is_empty():woman.scale=Vector3.ONE*float(OS.get_environment("TLM_RIVER_ACTOR_SCALE"))

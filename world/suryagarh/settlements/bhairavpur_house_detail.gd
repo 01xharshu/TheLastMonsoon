@@ -30,12 +30,12 @@ func _surface(color: Color, kind: int) -> Material:
 func _piece(parent: Node3D,label: String,at: Vector3,size: Vector3,material: Material,solid := true) -> Node3D:
 	return settlement.piece(parent,label,at,size,material,solid)
 
-func house(house_node: Node3D,extent: Vector2,index: int) -> void:
+func house(house_node: Node3D,extent: Vector2,index: int, allow_courtyard := true) -> void:
 	_roof(house_node,extent,index)
 	_openings(house_node,extent,index)
 	if index != 0:
 		_interior(house_node,extent,index)
-	if index >= 8 and index%3 == 0:
+	if allow_courtyard and index >= 8 and index%3 == 0:
 		var z := extent.y*.5+5.2
 		for side in [-1.0,1.0]:
 			_piece(house_node,"CourtyardGatePost",Vector3(side*1.34,1.05,z),Vector3(.14,2.1,.14),settlement.wood)

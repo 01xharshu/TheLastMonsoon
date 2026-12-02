@@ -5,6 +5,7 @@ var port_hiring := PortHiring.new()
 const Livelihood = preload("res://world/suryagarh/street_livelihood.gd")
 const Layout = preload("res://world/suryagarh/landscape_layout.gd")
 const Actor = preload("res://characters/npcs/indian/indian_street_actor.gd")
+const SpawnBudget = preload("res://systems/population_spawn_budget.gd")
 const POPULATION_MULTIPLIER := 2
 const ROUTE_COUNTS := {"village_spine":8,"village_market_lane":10,"village_west_lane":6,"civil_lines_avenue":10,"administrative_approach":8,"cantonment_bazaar_lane":10,"government_house_road":6,"town_hall":6,"port_approach":8,"city_market_street":8,"city_front_street":8,"city_courtyard_lane":6}
 const POLICE_ROUTES := ["village_spine","village_market_lane","civil_lines_avenue","civil_lines_avenue","administrative_approach","cantonment_bazaar_lane","cantonment_approach","government_house_road","town_hall","port_approach"]
@@ -99,7 +100,8 @@ func prepare() -> void:
  _apply_saved_cart_priority()
  set_process(true)
 
-var stagger_population := "--stagger-live-population" in OS.get_cmdline_user_args()
+# Shared by this manager and PopulationExpansion. The opt-out is diagnostic only.
+var stagger_population := not ("--unstaggered-live-population" in OS.get_cmdline_user_args())
 var trace_population := "--trace-live-population" in OS.get_cmdline_user_args()
 var population_sample_frame := -1
 var population_process_us := 0
@@ -127,6 +129,7 @@ func _tick_population(delta: float) -> void:
   if elapsed<.5:continue
   advance_record(logical_record,elapsed);logical_record["last_tick"]=logical_age
  if pending.is_empty():
+  SpawnBudget.cancel(get_parent(),self)
   ready_population = true
   set_process(false)
   return
@@ -144,14 +147,13 @@ func _tick_population(delta: float) -> void:
   var squared:=at.distance_squared_to(here)
   if squared<PREPARE_RADIUS_SQUARED and squared<closest:
    closest=squared;candidate=i
- if candidate<0:return
+ if candidate<0:
+  SpawnBudget.cancel(get_parent(),self)
+  return
  if stagger_population:
-  var world := get_parent()
-  var frame := Engine.get_process_frames()
-  if world.get_meta("population_materialization_frame", -1) == frame:
+  if not SpawnBudget.claim(get_parent(),self):
    spawn_wait = 0.0
    return
-  world.set_meta("population_materialization_frame", frame)
  var record:Dictionary=pending[candidate]
  pending.remove_at(candidate)
  if record==_saved_cart_record:

@@ -32,9 +32,6 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(shade)
 
-	# Subtle vignette
-	# Map supplies its own parchment backdrop.
-
 	# Centre column
 	centre = CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,10 +39,18 @@ func _ready() -> void:
 	centre.offset_bottom = -24
 	overlay.add_child(centre)
 
+	var panel := PanelContainer.new()
+	var frame := Style.style(Color(.044,.054,.043,.96),Color(.52,.41,.25),4)
+	frame.shadow_color = Color(.009,.014,.01,.85)
+	frame.shadow_size = 12
+	frame.shadow_offset = Vector2(0,6)
+	panel.add_theme_stylebox_override("panel",frame)
+	centre.add_child(panel)
+
 	column = VBoxContainer.new()
-	column.custom_minimum_size.x = 480
+	column.custom_minimum_size.x = 440
 	column.add_theme_constant_override("separation", 6)
-	centre.add_child(column)
+	panel.add_child(column)
 
 	map = world.get_node("Player/UI/WorldMap")
 	map.theme = Style.make_theme()
@@ -283,8 +288,14 @@ func show_return_confirmation() -> void:
 	column.add_child(spacer)
 
 	var confirm := Style.button("Return without Saving", func():
-		close()
-		get_tree().change_scene_to_file("res://ui/main_menu.tscn")
+		var tree := get_tree()
+		var error := tree.change_scene_to_file("res://ui/main_menu.tscn")
+		if error == OK:
+			tree.paused = false
+		else:
+			push_warning("Could not return to main menu: %s" % error_string(error))
+			show_main()
+			column.add_child(Style.label("The title screen could not open. Your journey is still open.", 18))
 	)
 	column.add_child(confirm)
 	_focus_resume.call_deferred(confirm)

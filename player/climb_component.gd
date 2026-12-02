@@ -4,6 +4,7 @@ extends Node
 var active := false
 var swing := preload("res://player/bar_swing.gd").new()
 var swing_flight := 0.0
+var swing_window: Node3D
 var progress := 0.0
 var duration := 2.4
 var start := Vector3.ZERO
@@ -39,6 +40,7 @@ var layers: Array[Vector3] = []
 var opportunities := preload("res://player/climb_opportunities.gd").new()
 
 func arm_jump() -> void:
+	swing_window = null
 	swing.last_bar = null
 	catch_seconds = 1.2
 	launch_y = actor.global_position.y
@@ -89,6 +91,35 @@ func release_grip() -> void:
 
 var window := preload("res://player/window_climb.gd").new()
 
+func start_upper_departure() -> bool:
+	if active or not actor.is_on_floor() or actor.is_swimming:
+		return false
+	if not window.seek_upper_departure(actor):
+		return false
+	active = true
+	waiting_for_move = false
+	return true
+
+func _leap_to_departure_bar() -> void:
+	var portal: Node3D = window.upper_portal
+	if not is_instance_valid(portal) or not portal.has_meta("departure_bar"):
+		return
+	var bar: Node3D = portal.get_meta("departure_bar")
+	if not is_instance_valid(bar) or not window.solid.finish(actor):
+		return
+	var toward := bar.global_position - actor.global_position
+	toward.y = 0.0
+	var facing := bar.global_basis.z * signf(toward.dot(bar.global_basis.z))
+	actor.visual_root.global_rotation.y = atan2(facing.x, facing.z)
+	actor.velocity = toward.normalized() * 4.5 + Vector3.UP * 3.1
+	window.active = false
+	window.hanging = false
+	active = false
+	actor.set_meta("climbing", false)
+	arm_jump()
+	launch_y -= .30
+	swing_flight = .65
+
 func try_start() -> bool:
 	if active or actor.is_swimming or (actor.has_meta("mounted_vehicle") and actor.get_meta("mounted_vehicle") != null): return false
 	# All entry profiles require actual takeoff, including low walls and windows.
@@ -98,6 +129,10 @@ func try_start() -> bool:
 	window_committed = false
 	waiting_for_move = false
 	releasing = false
+	if swing_flight > 0.0 and window.catch_upper(actor, swing_window):
+		catch_seconds = 0.0
+		active = true
+		return true
 	if window.try_start(actor):
 		window_committed = true
 		catch_seconds = 0.0
@@ -107,6 +142,9 @@ func try_start() -> bool:
 	forward.y = 0.0
 	forward = forward.normalized()
 	if swing.grab(actor, forward):
+		var gear: Node = actor.get_node("VisualRoot/CharacterVisual").equipment
+		gear.stowed = true
+		gear._refresh()
 		active = true
 		catch_seconds = 0.0
 		actor.set_meta("climbing", true)
@@ -258,7 +296,11 @@ func try_start() -> bool:
 	return true
 
 func _release_swing(launch: bool) -> void:
-	actor.velocity = swing.release(launch)
+	swing_window = swing.bar.get_meta("swing_window") if launch and swing.bar.has_meta("swing_window") else null
+	actor.velocity = swing.release(launch, actor.global_position)
+	if launch and is_instance_valid(swing_window) and swing_window.is_in_group("upper_traversal_windows"):
+		var inward := -swing_window.global_basis.x
+		actor.visual_root.global_rotation.y = atan2(inward.x, inward.z)
 	active = false
 	actor.set_meta("climbing", false)
 	catch_seconds = 1.2 if launch else 0.0
@@ -284,6 +326,15 @@ func _physics_process(delta: float) -> void:
 	if window.active:
 		if actor.survival.stamina <= 0.0 or Input.is_action_just_pressed("move_backward"):
 			release_grip()
+			return
+		if window.lowering:
+			if not window.advance_lower(actor, delta): release_grip()
+			return
+		if window.hanging:
+			if Input.is_action_just_pressed("move_forward"):
+				window_committed = window.commit_upper(actor)
+			elif Input.is_action_just_pressed("jump"):
+				_leap_to_departure_bar()
 			return
 		if waiting_for_move:
 			if Input.is_action_just_pressed("jump") or (Input.is_action_pressed("jump") and Input.is_action_pressed("move_forward")): request_move()
@@ -352,6 +403,17 @@ func _physics_process(delta: float) -> void:
 		actor.set_meta("climbing",false)
 		actor.collision_mask = saved_mask
 		actor.velocity = Vector3.ZERO
+		_try_viewpoint_callout()
+
+func _try_viewpoint_callout() -> void:
+	if not actor.has_method("play_arjun_callout"):
+		return
+	var at: Vector3 = actor.global_position
+	var terrain_layer: int = preload("res://world/suryagarh/tree_trunk_collision.gd").TERRAIN_SUPPORT_LAYER
+	var ray := PhysicsRayQueryParameters3D.create(at, at - Vector3.UP * 24.0, terrain_layer)
+	var ground := actor.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not ground.is_empty() and at.y - ground.position.y >= 5.0:
+		actor.play_arjun_callout("rooftop_view", 90000)
 
 func tree_pose_progress() -> float:
 	if leap_active and leap.phase != "mantle": return leap.pose()

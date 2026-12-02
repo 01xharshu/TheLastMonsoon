@@ -128,10 +128,18 @@ func road_pace(journey:Node,forward:Vector2) -> float:
  for cart:Node3D in carts:
   if not is_instance_valid(cart) or cart.global_position.distance_squared_to(person.global_position)>225:continue
   var local:Vector3=cart.to_local(person.global_position)
-  # Give long carts space before the capsule sweep needs to stop the walker.
-  if absf(local.x)<2.1 and local.z>-9 and local.z<4 and absf(local.y)<3:
-   pace=0;break
+  # Do not freeze a walker already leaving the cart's safety zone: the cart
+  # then waits for that same walker. Physical capsule sweeps still govern steps.
+  var local_forward:Vector3=cart.global_basis.inverse()*Vector3(forward.x,0,forward.y)
+  if cart_blocks_walk(local,local_forward):pace=0;break
  if is_instance_valid(viewer):
   var offset:Vector3=viewer.global_position-person.global_position
   if absf(offset.y)<1.5 and Vector2(offset.x,offset.z).dot(forward)>0 and offset.length()<1.4:pace=0
  return pace
+
+static func cart_blocks_walk(local:Vector3,forward:Vector3) -> bool:
+ if absf(local.x)>=2.1 or local.z<= -9 or local.z>=4 or absf(local.y)>=3:return false
+ if local.z< -3 and forward.z< -.2:return false
+ if local.z>1.5 and forward.z>.2:return false
+ if absf(local.x+forward.x*.1)>absf(local.x)+.02:return false
+ return true

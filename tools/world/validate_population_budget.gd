@@ -28,7 +28,7 @@ func run() -> void:
  cow.free()
  var population:=Population.new()
  var points:Array[Vector2]=[Vector2.ZERO,Vector2(10,0)]
- var record:Dictionary={"kind":"person","route":"test","index":0,"count":1,"points":points,"phase":{"point":Vector2.ZERO,"goal":1},"direction":1,"wait":0.0}
+ var record:Dictionary={"kind":"person","route":"test","index":0,"count":1,"livelihood_role":&"clerk","points":points,"phase":{"point":Vector2.ZERO,"goal":1},"direction":1,"wait":0.0}
  population.pending.append(record)
  for step in 20:population.advance_remote(.5)
  check(is_equal_approx(record.phase.point.x,8.8),"Remote destination progress lost elapsed time")
@@ -38,9 +38,18 @@ func run() -> void:
  check(is_equal_approx(record.phase.point.x,8.8),"Logical save roundtrip changed position")
  check(population.export_route_state()==state,"Logical save roundtrip changed route state")
  population.advance_remote(3)
- check(record.direction==-1 and record.wait==6.0,"Remote arrival lost endpoint pause")
+ check(record.direction==-1 and record.wait==18.0,"Remote clerk lost authored office pause")
  population.advance_remote(3)
- check(record.wait==3.0,"Remote pause failed to advance")
+ check(record.wait==15.0,"Remote office pause failed to advance")
+ var paused_state:=population.export_route_state()
+ population.advance_remote(1)
+ population.restore_route_state(paused_state)
+ check(record.wait==15.0,"Saved work pause changed on restore")
+ population.advance_remote(15)
+ population.advance_remote(12)
+ check(record.direction==1 and record.wait==6.0,"Remote home arrival lost neighbourhood pause")
+ population.advance_remote(3)
+ check(record.wait==3.0,"Remote home pause failed to advance")
  # Restore incapacitation in a logical record: never move a dead resident.
  var dead:Dictionary={"test:0":{"point":[5.0,0.0],"goal":1,"direction":1,"wait":0.0,"dead":true,"health":0.0}}
  population.restore_route_state(dead)

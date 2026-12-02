@@ -3,6 +3,10 @@ extends RefCounted
 const DURATION := 23.0
 const SPEED := 1.6
 const START := Vector2(-260,237)
+const GATHERING_LINES := [
+	["First resident", "That cart is late tonight."],
+	["Second resident", "The road was muddy. Let them warm up first."],
+]
 const Layout = preload("res://world/suryagarh/landscape_layout.gd")
 var layout := Layout.new()
 var opening: Node3D
@@ -17,6 +21,9 @@ var wheel_camera_position := Vector3.ZERO
 var wheel_camera_target := Vector3.ZERO
 var footfall_age := 0.0
 var gathering_sound: AudioStreamPlayer3D
+var gathering_voice: AudioStreamPlayer3D
+var gathering_turn := 0
+var gathering_caption_until := 0.0
 var gathering: Node
 var gathering_physics := true
 var people: Array[Dictionary] = []
@@ -56,6 +63,14 @@ func begin(sequence: Node3D) -> bool:
 	gathering_sound.global_position = Vector3(-265,layout.height(-265,259)+.7,259)
 	gathering_sound.play()
 	_stage_gathering()
+	gathering_turn = 0
+	gathering_caption_until = 0.0
+	if people.size() >= GATHERING_LINES.size():
+		gathering_voice = AudioStreamPlayer3D.new()
+		gathering_voice.name = "OpeningGatheringDialogue"
+		gathering_voice.unit_size = 8.0
+		gathering_voice.max_distance = 38.0
+		opening.add_child(gathering_voice)
 	# Refresh clock-driven sky/fog before the first night frame, including direct-world reviews.
 	var sun: Node = opening.world.get_node_or_null("Sun")
 	if sun != null and sun.has_method("_update_day_night_lighting"):
@@ -92,6 +107,7 @@ func update(delta: float) -> void:
 	if age>=8.5 and not arrival_called:
 		passenger_service.announce_arrival("Bhairavpur");arrival_called=true
 	opening.subtitle.text = "Driver: We’re in Bhairavpur. Mind your step!" if age>=8.5 and age<12.7 else ("BHAIRAVPUR · NIGHT" if age < 6.5 else "")
+	_update_gathering_dialogue()
 	if age < 8.0:
 		var at := cart.global_position
 		opening.camera.fov = 54.0
@@ -112,10 +128,33 @@ func update(delta: float) -> void:
 	opening.score.volume_db = lerpf(-14.0,-24.0,smoothstep(0,3,age))
 	if gathering_sound != null and not gathering_sound.playing and age < 20.5: gathering_sound.play()
 
+func _update_gathering_dialogue() -> void:
+	if not is_instance_valid(gathering_voice): return
+	if age >= 13.1 and gathering_turn < GATHERING_LINES.size() and age >= gathering_caption_until:
+		var line: Array = GATHERING_LINES[gathering_turn]
+		var person: Node3D = people[gathering_turn].actor
+		var key := ("%s\n%s" % line).sha256_text()
+		var path := "res://assets/audio/dialogue/%s.wav" % key
+		gathering_turn += 1
+		if not is_instance_valid(person) or not ResourceLoader.exists(path): return
+		var stream := load(path) as AudioStream
+		if stream == null: return
+		gathering_voice.global_position = person.global_position + Vector3.UP * 1.4
+		gathering_voice.stream = stream
+		gathering_voice.play()
+		gathering_caption_until = age + stream.get_length() + .32
+	if age < gathering_caption_until:
+		var line: Array = GATHERING_LINES[gathering_turn - 1]
+		opening.subtitle.text = "%s: %s" % line
+
 func finish() -> void:
 	if not active: return
 	active = false
 	_restore_gathering()
+	if is_instance_valid(gathering_voice):
+		gathering_voice.stop()
+		gathering_voice.queue_free()
+		gathering_voice = null
 	if is_instance_valid(gathering_sound):
 		gathering_sound.stop()
 		gathering_sound.queue_free()

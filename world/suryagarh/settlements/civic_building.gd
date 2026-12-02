@@ -106,7 +106,7 @@ func _ready() -> void:
 		approach.rotation.x = -atan2(b.y-a.y,b.z-a.z)
 	for level in 2:
 		for row in 3:
-			if police and (level != 1 or row != 2): continue
+			if police: continue
 			piece(self,"MeetingTable",Vector3(3,level*floor_y+.82,-6+row*5),Vector3(8,.18,1.5),wood)
 			for side in [-1,1]:
 				piece(self,"Bench",Vector3(3,level*floor_y+.45,-6+row*5+side*1.4),Vector3(8,.18,.45),wood)
@@ -117,7 +117,8 @@ func _ready() -> void:
 			piece(self,"RecordsDoorPier",Vector3(width*.5-3+offset*2.15,level*floor_y+2.5,-depth*.5+8),Vector3(1.7,5,.3),plaster)
 		piece(self,"RecordsLintel",Vector3(width*.5-3,level*floor_y+4,-depth*.5+8),Vector3(2.6,2,.3),plaster)
 		var light := OmniLight3D.new()
-		light.name = "StationAmbientFill" if police else "HallLight"
+		light.name = "StationAmbientFill%d" % level if police else "HallLight"
+		if police: light.set_meta("station_ambient_fill", true)
 		light.position = Vector3(0,level*floor_y+3,0)
 		light.light_color = Color(1,.82,.58)
 		light.light_energy = .16 if police else .7
@@ -128,6 +129,7 @@ func _ready() -> void:
 	sidearm_display()
 	if police:
 		preload("res://world/suryagarh/settlements/police_interior.gd").furnish(self)
+		preload("res://world/suryagarh/settlements/station_chambers.gd").furnish(self)
 		preload("res://world/suryagarh/settlements/ammunition_display.gd").furnish(self, self, Vector3(width * 0.5 - 1.15, 0, -depth * 0.5 + 7), "district_police/ammunition")
 		preload("res://world/suryagarh/settlements/medical_supply.gd").furnish(self, self, Vector3(width*0.5-4.7,0,-depth*0.5+7), "district_police/bandage")
 		preload("res://world/suryagarh/settlements/police_refinement.gd").furnish(self)
@@ -205,6 +207,7 @@ func sidearm_display() -> void:
 		var pickup := StaticBody3D.new()
 		pickup.set_script(supplies)
 		pickup.name = "SidearmSupply_"+entries[i][0]
+		pickup.add_to_group("civic_display_pickups")
 		pickup.set("item_id",entries[i][0])
 		pickup.set("display_name",entries[i][1])
 		pickup.set("count",6 if i==2 else 1)

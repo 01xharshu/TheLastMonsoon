@@ -130,5 +130,5 @@ func run() -> void:
  evidence['renderer']=str(RenderingServer.get_rendering_device().get_device_name()) if RenderingServer.get_rendering_device()!=null else 'headless'
  evidence['passed']=failures.is_empty();evidence['listening_approved']=false
  # Disposable results are printed only; no checkout reports are retained.
- preload('res://tools/test_audio_cleanup.gd').stop(root);await preload('res://tools/test_audio_cleanup.gd').settle(self)
- print('ENVIRONMENT AUDIO: '+('PASS' if failures.is_empty() else 'FAIL'));quit(0 if failures.is_empty() else 1)
+ print('ENVIRONMENT AUDIO: '+('PASS' if failures.is_empty() else 'FAIL'))
+ await saves.quit_game(0 if failures.is_empty() else 1)

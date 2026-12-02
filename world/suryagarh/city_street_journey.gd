@@ -18,6 +18,7 @@ var waypoint_heights: Dictionary = {}
 var detour := Vector2.INF
 var detour_followup := Vector2.INF
 var retry_age := 0.0
+var peer_separating := false
 var detours := 0
 var crowd: Node
 var personal_seed := 0
@@ -29,6 +30,7 @@ var social_speaker := false
 var awareness_age := 0.0
 var yield_age := 0.0
 var social_time := 0.0
+var gesture_weight := 0.0
 var social_voice_sent := false
 var player_dialogue: Node
 var shadow_meshes:Array[GeometryInstance3D]=[]
@@ -45,6 +47,7 @@ func can_pause_for_peer() -> bool:
 
 func _ready() -> void:
  super._ready()
+ preload("res://world/suryagarh/city_walkable_surfaces.gd").configure(preload("res://systems/world_context.gd").find_world(actor))
  turn_in_place=false
  personal_seed=int(actor.get_meta("population_index",0))+int(actor.get_meta("street_identity",0))*17
  social_enabled=personal_seed%4<2
@@ -127,6 +130,12 @@ func travel_motion(target:Vector3,delta:float) -> Vector3:
  return Vector3(next.x,support.position.y,next.y)-actor.global_position
 
 func on_blocked(target:Vector3,delta:float) -> void:
+ if peer_separating:
+  var separating_motion:float=preload("res://world/suryagarh/city_contact_recovery.gd").separate_capsules(actor,actor.body_collider,delta)
+  if separating_motion>0:
+   distance_walked+=separating_motion;detour=Vector2.INF;detour_followup=Vector2.INF
+   return
+  peer_separating=false
  retry_age+=delta
  if retry_age<.5:return
  var elapsed_recovery:=retry_age
@@ -134,6 +143,11 @@ func on_blocked(target:Vector3,delta:float) -> void:
  var recovered:float=preload("res://world/suryagarh/city_contact_recovery.gd").recover(actor,actor.body_collider)
  if recovered>0:
   distance_walked+=recovered;detour=Vector2.INF;detour_followup=Vector2.INF
+  return
+ var peer_recovery:float=preload("res://world/suryagarh/city_contact_recovery.gd").separate_capsules(actor,actor.body_collider,delta)
+ if peer_recovery>0:
+  peer_separating=true
+  distance_walked+=peer_recovery;detour=Vector2.INF;detour_followup=Vector2.INF
   return
  if escape_cart_overlap(elapsed_recovery):return
  var here:=Vector2(actor.global_position.x,actor.global_position.z)
@@ -227,8 +241,9 @@ func _physics_process(delta: float) -> void:
   social_time+=delta;simulation_interval=0.0
   update_animation(&"idle",delta)
   actor.set_meta("street_action","talking" if actor.get_meta("speaking",false) else "listening")
-  apply_conversation_gesture()
+  apply_conversation_gesture(delta)
   return
+ if not is_instance_valid(social_partner):gesture_weight=0.0
  accumulated+=delta
  tier_age-=delta
  if tier_age<=0:
@@ -301,22 +316,23 @@ func converse(delta:float) -> void:
   var status:int=player_dialogue.try_peer_speech(self) if is_instance_valid(player_dialogue) else -1
   if status>0:social_voice_sent=true
   elif status<0:social_voice_sent=WorldAudio.play_social_voice(actor,viewer,personal_seed)
- apply_conversation_gesture()
+ apply_conversation_gesture(delta)
 
-func apply_conversation_gesture() -> void:
+func apply_conversation_gesture(delta:float=0.1) -> void:
  var speaking:bool=actor.get_meta("street_action","")=="talking"
  # Idle is sampled first, so gesture deltas cannot accumulate into the next walk.
  if simulation_interval>0.1 or actor._skeleton==null:return
+ gesture_weight=move_toward(gesture_weight,1.0 if speaking else 0.0,delta*3.0)
  var arguing:bool=actor.get_meta("social_tone","")=="argument"
  var gesture:float=sin(social_time*(3.1 if arguing else 2.1)+float(personal_seed))*(.06 if arguing else .035)
- actor.solve_hand_contact("r",actor.to_global(Vector3(-.20,(1.12 if arguing else 1.02)+gesture,.34 if arguing else .29)) if speaking else actor.to_global(Vector3(-.30,.81,.07)))
- actor.set_grip("r",.12 if speaking else 0.0)
+ actor.solve_hand_contact("r",actor.to_global(Vector3(-.30,.81,.07).lerp(Vector3(-.20,(1.12 if arguing else 1.02)+gesture,.34 if arguing else .29),gesture_weight)))
+ actor.set_grip("r",.12*gesture_weight)
  var warmth:float=actor.get_meta("social_warmth",0.0)
- actor.solve_hand_contact("l",actor.to_global(Vector3(.24,.93+gesture*.6,.19)) if speaking else actor.to_global(Vector3(.30,.81,.07)))
- actor.set_grip("l",.08 if speaking else 0.0)
+ actor.solve_hand_contact("l",actor.to_global(Vector3(.30,.81,.07).lerp(Vector3(.24,.93+gesture*.6,.19),gesture_weight)))
+ actor.set_grip("l",.08*gesture_weight)
  var head:int=actor._bones.get("head",-1)
  if head>=0:
-  actor._skeleton.set_bone_pose_rotation(head,actor._base_rotations["head"]*Quaternion(actor._pitch_axes["head"],.025*sin(social_time*2.4) if not speaking else .015*sin(social_time*4.1))*Quaternion(actor._yaw_axes["head"],warmth*.08*sin(social_time*.9)))
+  actor._skeleton.set_bone_pose_rotation(head,actor._base_rotations["head"]*Quaternion(actor._pitch_axes["head"],lerpf(.025*sin(social_time*2.4),.015*sin(social_time*4.1),gesture_weight))*Quaternion(actor._yaw_axes["head"],warmth*.08*sin(social_time*.9)))
 
 func _exit_tree() -> void:
  if is_instance_valid(crowd):crowd.unregister(self)

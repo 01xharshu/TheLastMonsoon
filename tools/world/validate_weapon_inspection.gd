@@ -48,9 +48,11 @@ func run() -> void:
 	await process_frame
 	var duplicate: Interactable=load("res://world/suryagarh/settlements/weapon_pickup.gd").new();duplicate.weapon_id="pistol";world.add_child(duplicate)
 	duplicate.interact(actor);window=actor.get_node("UI").get_children().back();window.confirm(true);window.confirm(true)
-	check(actor.inventory.get_item_count("pistol")==1 and not duplicate.taken,"repeated confirmation never duplicates existing weapon")
+	check(actor.inventory.get_item_count("pistol")==1 and duplicate.taken and duplicate.is_queued_for_deletion(),"confirmed duplicate clears placement without duplicating inventory")
 	await process_frame
-	duplicate.interact(actor);window=actor.get_node("UI").get_children().back();duplicate.queue_free();await process_frame;await process_frame
+	var removed: Interactable = load("res://world/suryagarh/settlements/weapon_pickup.gd").new()
+	world.add_child(removed)
+	removed.interact(actor);window=actor.get_node("UI").get_children().back();removed.queue_free();await process_frame;await process_frame
 	check(not paused and not actor.get_meta("weapon_inspection_open",false),"removed pickup safely closes inspection and restores gameplay")
 	await process_frame
 	var supply: Interactable=load("res://world/suryagarh/settlements/supply_pickup.gd").new();supply.item_id="utility_knife";supply.count=1;world.add_child(supply)
@@ -63,7 +65,7 @@ func run() -> void:
 	for frame in 3:await process_frame
 	var rack: Interactable=load("res://world/suryagarh/settlements/chacha_rack.gd").new();rack.item_id="spear";world.add_child(rack)
 	rack.interact(actor);window=actor.get_node("UI").get_children().back();window.confirm(false)
-	check(actor.inventory.has_item("spear") and is_instance_valid(rack) and gear.selected==4,"family rack Keep retains reusable family stock and selected weapon")
+	check(actor.inventory.has_item("spear") and not rack.interaction_available() and gear.selected==4,"family rack Keep clears original stock and retains selected weapon")
 	await process_frame
 	var ammo: Interactable=load("res://world/suryagarh/settlements/supply_pickup.gd").new();world.add_child(ammo)
 	var reserve_before: int=actor.inventory.get_item_count("paper_cartridges")

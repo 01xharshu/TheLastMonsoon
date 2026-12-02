@@ -221,6 +221,7 @@ func start(which: String,list: Array[Dictionary]) -> void:
  if which=="inquiry":
   police_expression=preload("res://story/dialogue_expression.gd").new();police_expression.configure(inquiry.police_prompt.get_meta("attendant"))
   collar_cloth=preload("res://story/collar_cloth.gd").new();collar_cloth.configure(inquiry.officials[0])
+ if player.has_method("cancel_held_interaction"):player.cancel_held_interaction()
  actor_physics=player.is_physics_processing();prior_busy=player.get_meta("document_busy",false)
  player.set_meta("document_busy",true);player.set_meta("story_cinematic",true);player.set_physics_process(false);player.velocity=Vector3.ZERO
  player.get_node("CombatInput").interrupt()

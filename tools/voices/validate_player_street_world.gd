@@ -6,7 +6,12 @@ func check(ok:bool,message:String) -> void:
 func _initialize() -> void:run.call_deferred()
 func run() -> void:
  var saves:Node=root.get_node("SaveManager")
- saves.start_new_game();await scene_changed
+ saves.start_new_game()
+ var scene_deadline:=Time.get_ticks_msec()+90000
+ while current_scene==null and Time.get_ticks_msec()<scene_deadline:
+  await process_frame
+ if current_scene==null:
+  push_error("New Game did not load a world");quit(1);return
  var world:Node3D=current_scene
  var deadline:=Time.get_ticks_msec()+240000
  var opening:Node=world.get_node_or_null("OpeningSequence")
@@ -76,6 +81,9 @@ func run() -> void:
  player.global_position=person.global_position+Vector3(.9,0,0);player.velocity=Vector3.ZERO
  player.set_meta("story_cinematic",false);player.set_meta("opening_active",false);player.set_meta("document_busy",false);player.remove_meta("mounted_vehicle")
  manager.age=20;manager.passing_next=0;manager.passing_seen.clear()
+ # The fixture moves the viewer across the map in one frame.
+ crowd.index_age=0.0
+ crowd._process(0.0)
  check(manager.try_passing_response() and manager.passing_voice.playing,"real nearby resident gives a passing response")
  manager.passing_voice.stop()
  check(manager.begin(selected,0),"real nearby resident begins a recorded conversation")
@@ -221,6 +229,34 @@ func run() -> void:
     check(manager.begin_flirt(adult,variant) and manager.resident_voice.playing,"real adult female begins Mary exchange %d"%variant)
     if OS.get_environment("TLM_CONTEXT_PRODUCTION_MARY")=="1":
      check(manager.resident_voice.stream.resource_path.ends_with("context_mary_flirt_%d.wav"%[variant+1]),"normal resource loader selects Mary recording %d"%variant)
+     check(manager.active_envelope.size()>10,"Mary recording has waveform-driven facial timing")
+    if variant==0 and OS.has_environment("TLM_DIALOGUE_REVIEW") and DisplayServer.get_name()!="headless":
+     var cam:=Camera3D.new()
+     world.add_child(cam)
+     var focus:Vector3=adult.actor.global_position+Vector3.UP*1.57
+     cam.global_position=focus+Vector3(.66,.035,.12)
+     cam.look_at(focus)
+     cam.make_current()
+     var fill:=OmniLight3D.new()
+     cam.add_child(fill)
+     fill.light_energy=.7
+     fill.omni_range=4.0
+
+     print("DIALOGUE REVIEW resident=",adult.actor.name," source=",adult.actor.scene_file_path)
+     for entry in manager.expression.entries:
+      print("DIALOGUE REVIEW face mesh=",entry.node.name)
+     for frame in 5:
+      for tick in 18:
+       await physics_frame
+       manager._process(1.0/60.0)
+       adult._physics_process(1.0/60.0)
+      await RenderingServer.frame_post_draw
+      for entry in manager.expression.entries:
+       if "body" in entry.node.name.to_lower():
+        print("DIALOGUE REVIEW sample=",frame," seconds=",manager.resident_voice.get_playback_position()," mouth=",entry.node.get_blend_shape_value(3))
+      root.get_texture().get_image().save_png(OS.get_environment("TLM_DIALOGUE_REVIEW").path_join("talk_%d.png"%frame))
+     cam.queue_free()
+
     manager.resident_voice.emit_signal("finished")
     if manager.choice_pending:manager.choose_response(1)
     check(manager.player_voice.playing and manager.caption.text.begins_with("Arjun:"),"Arjun answers exchange %d"%variant)
@@ -277,7 +313,8 @@ func run() -> void:
   else:check(false,"no eligible adult female resident was available")
  # Mary activation clears the stream cache; restore fixture-only worker
  # samples for this unrelated behavior check, never for the Mary exchange.
- if OS.get_environment("TLM_CONTEXT_SAMPLE_AUDIO")=="1" and OS.get_environment("TLM_CONTEXT_PRODUCTION_MARY")=="1":
+ var real_worker := OS.get_environment("TLM_CONTEXT_REAL_WORKER")=="1"
+ if not real_worker and OS.get_environment("TLM_CONTEXT_SAMPLE_AUDIO")=="1" and OS.get_environment("TLM_CONTEXT_PRODUCTION_MARY")=="1":
   var worker_sample:=load("res://assets/audio/dialogue/f1c8f3e6cfb85f3b033a33fa4fc203263ad7ba189b8afc41363a76d766975ada.wav") as AudioStream
   for variant in 2:
    for profile in ["male","male_alt","female","female_alt"]:manager.streams["worker_%s_%d"%[profile,variant]]=worker_sample
@@ -293,7 +330,57 @@ func run() -> void:
    check(manager.try_worker_response() and worker.get_meta("player_conversation",false),"real working resident begins a greeting")
    activity._physics_process(.1)
    check(worker.travel_speed==0.0,"real worker pauses during greeting")
-   manager.end_passing()
+   if real_worker:
+    var variant: int=manager.exchange
+    var profile: String=manager.resident_profile(worker)
+    var prefix := "mary_" if profile=="female" and manager.mary_ready else ""
+    var expected := ["%sworker_%s_%d"%[prefix,profile,variant], "arjun_worker_reply_%d"%variant, "%sworker_followup_%s_%d"%[prefix,profile,variant], "arjun_worker_close_%d"%variant]
+    check(manager.mode=="worker","worker begins a complete recorded exchange")
+    var max_gap:=0.0
+    var grip_samples:=0
+    var review_camera:Camera3D
+    if OS.has_environment("TLM_DIALOGUE_REVIEW") and DisplayServer.get_name()!="headless":
+     review_camera=Camera3D.new()
+     world.add_child(review_camera)
+     var focus:=worker.global_position+Vector3.UP*1.05
+     review_camera.global_position=focus+Vector3(1.65,.25,1.15)
+     review_camera.look_at(focus)
+     review_camera.make_current()
+     var light:=OmniLight3D.new()
+     review_camera.add_child(light)
+     light.light_energy=.8
+     light.omni_range=4.0
+
+    for index in 4:
+     var voice: AudioStreamPlayer3D=manager.resident_voice if index%2==0 else manager.player_voice
+     check(manager.turn==index and voice.playing and voice.stream.resource_path.ends_with("context_"+expected[index]+".wav"),"worker turn %d uses its imported WAV"%index)
+     var turn_deadline := Time.get_ticks_msec()+15000
+     var captured:=false
+     while manager.turn==index and Time.get_ticks_msec()<turn_deadline:
+      await physics_frame
+      if manager.turn!=index:break
+      manager._process(1.0/60.0)
+      activity._physics_process(1.0/60.0)
+      if is_instance_valid(activity.prop) and activity.job=="hoe":
+       for side in ["l","r"]:
+        var target:Vector3=activity.prop.to_global(Vector3(0,.34 if side=="l" else .18,0))
+        max_gap=maxf(max_gap,worker.palm_world(side).distance_to(target))
+        grip_samples+=1
+      if review_camera!=null and not captured and voice.get_playback_position()>.35:
+       await RenderingServer.frame_post_draw
+       root.get_texture().get_image().save_png(OS.get_environment("TLM_DIALOGUE_REVIEW").path_join("worker_%d.png"%index))
+       captured=true
+     var next_turn := index+1 if index<3 else -1
+     check(manager.turn==next_turn,"worker turn %d completes naturally"%index)
+     if manager.turn!=next_turn:
+      manager.finish()
+      break
+    check(manager.turn==-1,"worker exchange ends after four turns")
+    if review_camera!=null:review_camera.queue_free()
+    print("WORKER DIALOGUE GRIP samples=",grip_samples," max_gap_m=",max_gap)
+    check(grip_samples>0 and max_gap<.065,"hoe-worker palms remain within grip tolerance while speaking and listening")
+   else:
+    manager.end_passing()
    check(not worker.has_meta("player_conversation"),"real worker activity is released after greeting")
    activity.set_physics_process(true)
   else:check(false,"daily worker activity is missing")

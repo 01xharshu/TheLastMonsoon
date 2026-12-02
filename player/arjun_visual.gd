@@ -6,6 +6,7 @@ const WeaponWheel = preload("res://player/weapon_wheel.gd")
 const MountMotion = preload("res://player/arjun_horse_mount.gd")
 const MotionTree = preload("res://player/arjun_motion_tree.gd")
 @export var retargeted_locomotion: AnimationLibrary
+@export var retargeted_melee: AnimationLibrary
 var equipment: Node3D
 var talwar_equipped: bool:
 	get:
@@ -88,6 +89,7 @@ func _ready() -> void:
 	motion_tree = MotionTree.new()
 	motion_tree.name = "ArjunMotionTree"
 	motion_tree.retargeted_locomotion = retargeted_locomotion
+	motion_tree.retargeted_melee = retargeted_melee
 	add_child(motion_tree)
 	if not motion_tree.configure(model):
 		motion_tree.queue_free()
@@ -199,7 +201,7 @@ func _process(delta: float) -> void:
 		elif actor.has_meta("combat_dodge_phase"):action=9;melee_phase=actor.get_meta("combat_dodge_phase")
 		elif hit_phase>=0:action=7;melee_phase=hit_phase
 		elif combat.blocking:action=8;melee_phase=.5
-		motion_tree.set_melee(action,melee_phase)
+		motion_tree.set_melee(action,melee_phase,delta)
 		if not actor.get_meta("climbing", false): motion_tree.release_climb(delta)
 	if actor.get_meta("detention_action", "") != "":
 		_pose_detention(delta)
@@ -259,6 +261,16 @@ func _process(delta: float) -> void:
 		motion_tree.cinematic_rate = clampf(speed/.95,.1,2.0) if cinematic and speed > .03 else -1.0
 		var ground_speed := (1.0 if speed > .03 else 0.0) if cinematic else speed/maxf(actor.walk_speed,.01)
 		motion_tree.update_motion(delta,ground_speed,speed/maxf(actor.swim_speed,.01),actor.is_swimming,actor.is_on_floor() or cinematic,actor.velocity.y)
+	var release_time: float = actor.get_node("ClimbComponent").swing_flight
+	if release_time > 0.0 and not actor.is_on_floor():
+		var reach := smoothstep(.08, .40, release_time)
+		pose("spine_01", Vector3(.17, 0.0, 0.0), reach)
+		pose("upperarm_l", Vector3(-1.36, -.11, -.17), reach)
+		pose("upperarm_r", Vector3(-1.29, .11, .17), reach)
+		pose("lowerarm_l", Vector3(-.36, 0.0, 0.0), reach)
+		pose("lowerarm_r", Vector3(-.31, 0.0, 0.0), reach)
+		for side in ["l", "r"]:
+			equipment._grasp(side, .83 * smoothstep(.48, .65, release_time), false)
 	# Pivot near the chest when leaning into the water, keeping the face above it.
 	# The imported swim clips already pitch the skeleton forward. Keep the
 	# previous model tilt only for the procedural fallback path.
@@ -853,6 +865,7 @@ func _pose_bar_swing(swing: RefCounted, delta: float) -> void:
 			hand = skeleton.get_bone_global_pose(index)
 			equipment._solve_arm(side, skeleton.to_local(target) - hand.basis * equipment.palm_offsets[side])
 			skeleton.force_update_all_bone_transforms()
+		equipment._grasp(side, .83, false)
 
 func visual_bar_right(bar: Node3D) -> Vector3:
 	var right: Vector3 = actor.visual_root.global_basis.x

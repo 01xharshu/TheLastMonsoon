@@ -1,5 +1,7 @@
 extends CanvasLayer
 ## Root-owned artwork survives world loading, scene replacement and the first draw.
+const LOAD_STALL_MS := 120_000
+const MENU_PATH := "res://ui/main_menu.tscn"
 const Startup = preload("res://systems/world_startup.gd")
 const Style = preload("res://ui/menu_style.gd")
 const ARRIVAL = preload("res://assets/ui/backgrounds/monsoon_arrival.png")
@@ -69,12 +71,42 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _draw_frame() -> void:
+	var drawn := Engine.get_frames_drawn()
 	await get_tree().process_frame
-	if DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
+	if DisplayServer.get_name() == "headless":
+		return
+	var deadline := Time.get_ticks_msec() + 1000
+	while Engine.get_frames_drawn() == drawn and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+
+func _fail(message: String, detail: String) -> bool:
+	get_tree().root.get_node("SaveManager").last_error = message
+	push_warning("Journey loading: %s (%s)" % [message, detail])
+	queue_free()
+	return false
+
+func _recover_world(session: RefCounted, previous_pause: bool, detail: String, message := "The journey could not finish loading. Please try again.") -> bool:
+	var tree := get_tree()
+	var saves := tree.root.get_node("SaveManager")
+	saves.pending_slot = -1
+	Startup.close(session)
+	var error := tree.change_scene_to_file(MENU_PATH)
+	tree.paused = previous_pause
+	if error != OK:
+		# A partially initialized world must stay suspended if recovery fails.
+		tree.paused = true
+		status.text = "The journey could not load. Quit and restart the game."
+		activity.hide()
+		set_process(false)
+		saves.last_error = status.text
+		push_error("Journey recovery failed: %s (%s)" % [detail, error_string(error)])
+		return false
+	tree.set_meta("journey_recovery_message", message)
+	return _fail(message, detail)
 
 func begin(slot: int) -> bool:
 	var saves := get_tree().root.get_node("SaveManager")
+	saves.last_error = ""
 	if slot > 0 and saves.read_slot(slot).is_empty():
 		saves.last_error = "This save is unavailable or damaged."
 		queue_free()
@@ -88,24 +120,32 @@ func begin(slot: int) -> bool:
 	# Compile script metadata on the main thread before the loader reads it.
 	# Godot 4.7.2 otherwise leaves zero-reference objects after this scene load.
 	var scripts_to_keep: Array[Script] = []
-	if not await _prepare_scene_scripts(world_path, scripts_to_keep):
-		saves.last_error = "The world scripts or assets could not be prepared."
-		queue_free()
-		return false
+	var preparation_error := await _prepare_scene_scripts(world_path, scripts_to_keep)
+	if not preparation_error.is_empty():
+		return _fail("The world scripts or assets could not be prepared.", preparation_error)
 	var error := ResourceLoader.load_threaded_request(world_path)
 	if error != OK:
 		saves.last_error = "The world loading request failed."
 		queue_free()
 		return false
 	var progress: Array = []
+	var last_progress := -1.0
+	var deadline := Time.get_ticks_msec() + LOAD_STALL_MS
 	while true:
 		var state := ResourceLoader.load_threaded_get_status(world_path, progress)
 		if state == ResourceLoader.THREAD_LOAD_FAILED or state == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			saves.last_error = "The world data could not be loaded."
 			queue_free()
 			return false
-		if not progress.is_empty(): progress_bar.value = 25.0 + float(progress[0]) * 65.0
+		if not progress.is_empty():
+			var fraction := float(progress[0])
+			progress_bar.value = 25.0 + fraction * 65.0
+			if fraction > last_progress:
+				last_progress = fraction
+				deadline = Time.get_ticks_msec() + LOAD_STALL_MS
 		if state == ResourceLoader.THREAD_LOAD_LOADED: break
+		if Time.get_ticks_msec() >= deadline:
+			return _fail("The world took too long to load. Please try again.", world_path)
 		await get_tree().process_frame
 	var packed := ResourceLoader.load_threaded_get(world_path) as PackedScene
 	scripts_to_keep.clear()
@@ -116,14 +156,17 @@ func begin(slot: int) -> bool:
 	status.text = "Entering India, 1857…" if slot == 0 else "Returning to your journey…"
 	progress_bar.value = 95.0
 	await _draw_frame()
+	var phase_start := Time.get_ticks_usec()
+	var instance := packed.instantiate()
+	timings["instantiate_ms"] = (Time.get_ticks_usec()-phase_start)/1000.0
+	if instance == null:
+		return _fail("The world scene could not be started.", world_path)
+	var previous_pause := get_tree().paused
 	var previous_slot: int = saves.pending_slot
 	saves.pending_slot = slot
 	var session := Startup.start(get_tree())
 	# Suspend gameplay while asynchronous builders populate the same world.
 	get_tree().paused = true
-	var phase_start := Time.get_ticks_usec()
-	var instance := packed.instantiate()
-	timings["instantiate_ms"] = (Time.get_ticks_usec()-phase_start)/1000.0
 	var terrain_bodies: Array[Dictionary] = []
 	var terrain_task := -1
 	var scenery_task := -1
@@ -150,7 +193,7 @@ func begin(slot: int) -> bool:
 	if error != OK:
 		saves.last_error = "The world scene could not be started."
 		saves.pending_slot = previous_slot
-		get_tree().paused = false
+		get_tree().paused = previous_pause
 		Startup.close(session)
 		for entry in terrain_bodies: entry.body.free()
 		for entry in scenery_tiles: entry.node.free()
@@ -172,11 +215,17 @@ func begin(slot: int) -> bool:
 		entry.node.owner = entry.owner
 		await Startup.checkpoint(self, "Preparing the countryside…")
 	Startup.finish(scenery_task)
-	while not session.tasks.is_empty():
+	var checkpoint_count: int = session.checkpoints
+	deadline = Time.get_ticks_msec() + LOAD_STALL_MS
+	while not session.tasks.is_empty() or saves.pending_slot >= 0:
+		if checkpoint_count != session.checkpoints:
+			checkpoint_count = session.checkpoints
+			deadline = Time.get_ticks_msec() + LOAD_STALL_MS
+		if Time.get_ticks_msec() >= deadline:
+			return _recover_world(session, previous_pause, "Pending tasks: %s. Save slot: %d" % [session.tasks.values(), saves.pending_slot])
 		await get_tree().process_frame
-	# Save restoration/opening setup is deferred by the world. Wait for it, then draw.
-	while saves.pending_slot >= 0:
-		await get_tree().process_frame
+	if slot > 0 and not saves.last_error.is_empty():
+		return _recover_world(session, previous_pause, "Save restoration failed for slot %d" % slot, saves.last_error)
 	var world := get_tree().current_scene
 	Startup.close(session)
 	world.set_meta("startup_checkpoints", session.checkpoints)
@@ -200,7 +249,7 @@ func begin(slot: int) -> bool:
 	queue_free()
 	return true
 
-func _prepare_scene_scripts(path: String, scripts: Array[Script]) -> bool:
+func _prepare_scene_scripts(path: String, scripts: Array[Script]) -> String:
 	# GDScript reports no ResourceLoader dependencies. Walk literal preloads
 	# ourselves so compiling a script cannot synchronously pull in its geometry.
 	var literals := RegEx.new()
@@ -249,14 +298,16 @@ func _prepare_scene_scripts(path: String, scripts: Array[Script]) -> bool:
 				keep_assets.append(ResourceLoader.load(asset))
 			elif ResourceLoader.load_threaded_request(asset) == OK:
 				batch.append(asset)
+		var deadline := Time.get_ticks_msec() + LOAD_STALL_MS
 		while not batch.is_empty():
+			if Time.get_ticks_msec() >= deadline: return "Timed out preparing %s" % batch[0]
 			for index in range(batch.size()-1, -1, -1):
 				var state := ResourceLoader.load_threaded_get_status(batch[index])
 				if state == ResourceLoader.THREAD_LOAD_LOADED:
 					keep_assets.append(ResourceLoader.load_threaded_get(batch[index]))
 					batch.remove_at(index)
 				elif state != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-					return false
+					return "Asset load failed: %s" % batch[index]
 			if not batch.is_empty(): await get_tree().process_frame
 		progress_bar.value = 20.0 * mini(first+1, assets.size()) / maxf(1.0, assets.size())
 		if Time.get_ticks_usec()-preparation_start > 4000:
@@ -267,10 +318,11 @@ func _prepare_scene_scripts(path: String, scripts: Array[Script]) -> bool:
 	var compilation_start := Time.get_ticks_usec()
 	for index in script_paths.size():
 		var script := ResourceLoader.load(script_paths[index], "GDScript") as Script
-		if script == null: return false
+		if script == null or not script.can_instantiate():
+			return "Script could not compile: %s" % script_paths[index]
 		scripts.append(script)
 		progress_bar.value = 20.0 + 5.0 * (index+1) / maxf(1.0, script_paths.size())
 		if Time.get_ticks_usec()-compilation_start > 4000:
 			await get_tree().process_frame
 			compilation_start = Time.get_ticks_usec()
-	return true
+	return ""

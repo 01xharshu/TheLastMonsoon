@@ -63,11 +63,19 @@ func advance(actor: CharacterBody3D, delta: float, drive: float) -> bool:
 	angle = next
 	return true
 
-func release(launch: bool) -> Vector3:
+func release(launch: bool, origin: Vector3) -> Vector3:
 	var tangent := direction * cos(angle) + Vector3.UP * sin(angle)
 	var momentum := tangent * rate * RADIUS
+	var window: Node3D = bar.get_meta("swing_window", null) if bar.has_meta("swing_window") else null
 	last_bar = bar
 	bar = null
 	if not launch:
 		return momentum
-	return direction * clampf(momentum.dot(direction) + 2.8, 2.0, 6.5) + Vector3.UP * clampf(momentum.y + 3.0, 2.5, 5.4)
+	var ahead: float = momentum.dot(direction)
+	if is_instance_valid(window) and window.is_in_group("upper_traversal_windows"):
+		var target := window.global_position + window.global_basis.x * .96
+		var toward := target - origin
+		toward.y = 0.0
+		if toward.dot(direction) > .40:
+			return toward.normalized() * clampf(ahead + 2.9, 3.8, 5.15) + Vector3.UP * clampf(momentum.y, -.45, .55)
+	return direction * clampf(ahead + 2.8, 2.0, 6.5) + Vector3.UP * clampf(momentum.y + 3.0, 2.5, 5.4)

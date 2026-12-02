@@ -16,6 +16,7 @@ Start with [current handoff](../CODEX_HANDOFF.md) for what is active, what faile
 | Civil Lines and cantonment bazaar | [district and tree refinement](world/civil_lines.md) | routes and terrain (test output deleted), tree grounding (test output deleted) |
 | Bhairavpur timber grain store | [storehouse and sack delivery](world/grain_storehouse.md) | populated headless route and temporary disk save; native motion/art review open |
 | Public passenger cart and road traffic | [cart dialogue, passengers and exterior lantern](world/opening_passenger_cart.md), [city movement](world/city_route_population.md) | disposable native fixture and actual-world movement gates; final art/FPS open |
+| World population optimization | [fair spawn scheduling and verification](world/population_optimization.md) | shared admission and populated identity/save checks pass; native timing pending |
 | Arjun opening cinematic | [sequence, period evidence and open gates](world/opening_sequence.md) | window/caption frame (capture retired); live new-game sequence, Space/Escape skip and morning handoff |
 | Morning tutorial / instruction corner | [current tutorial and HUD contract](world/morning_tutorial.md) | new-game stand-up → movement → map → survival diamonds → paid station coach; reuse existing HUD/marker owners |
 | Dev inquiry, cinematics and farm | [main story, training and gathering places](world/story_cinematics_and_training.md) | Gate-triggered film, four guards, Chacha recovery, eight playable lessons, 28 residents and college/courtyard; motion/contact/FPS approval open |

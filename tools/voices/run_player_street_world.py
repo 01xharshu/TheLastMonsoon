@@ -10,6 +10,7 @@ from dialogue_contract import mary_required
 
 ROOT = Path(__file__).resolve().parents[2]
 GODOT = '/Applications/Godot.app/Contents/MacOS/Godot'
+GODOT_ERRORS = ('SCRIPT ERROR:', 'ERROR:', 'Parser Error:')
 
 
 def main():
@@ -48,10 +49,25 @@ def main():
                 raise SystemExit('Mary production recording set is incomplete: ' + ', '.join(missing))
             for source in names:
                 shutil.copy2(source, mini / dialogue / source.name)
-            imported = subprocess.run([GODOT, '--headless', '--editor', '--path', str(mini), '--import'], capture_output=True, text=True, timeout=180)
-            if imported.returncode or 'SCRIPT ERROR:' in imported.stderr:
-                print(imported.stdout + imported.stderr, flush=True)
+            try:
+                imported = subprocess.run(
+                    [GODOT, '--headless', '--editor', '--path', str(mini), '--import'],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                    errors='replace', timeout=180,
+                )
+            except subprocess.TimeoutExpired as error:
+                if error.stdout:
+                    print(error.stdout.decode(errors='replace'), end='')
+                print('MARY AUDIO IMPORT timed out after 180 seconds', flush=True)
+                return 124
+            except OSError as error:
+                print(f'MARY AUDIO IMPORT could not launch Godot: {error}', flush=True)
                 return 1
+            if imported.returncode or any(
+                line.lstrip().startswith(GODOT_ERRORS) for line in imported.stdout.splitlines()
+            ):
+                print(imported.stdout, end='', flush=True)
+                return imported.returncode or 1
             for directory in (Path('assets'), Path('assets/audio')):
                 (project / directory).mkdir(exist_ok=True)
                 for item in (ROOT / directory).iterdir():
@@ -80,16 +96,7 @@ def main():
                 if dest_import.is_symlink():
                     dest_import.unlink()
                 shutil.copy2(item, dest_import)
-        player = project / 'player'
-        player.mkdir()
-        for item in (ROOT / 'player').iterdir():
-            if item.name == 'arjun_carry_motion.gd':
-                raw = item.read_text()
-                (player / item.name).write_text('\n'.join(
-                    line[:len(line) - len(line.lstrip())].expandtabs(4) + line.lstrip()
-                    for line in raw.split('\n')))
-            else:
-                (player / item.name).symlink_to(item, target_is_directory=item.is_dir())
+        (project / 'player').symlink_to(ROOT / 'player', target_is_directory=True)
         config = (ROOT / 'project.godot').read_text().replace(
             '[application]', '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="' + Path(folder).name + '"', 1)
         (project / 'project.godot').write_text(config)
@@ -107,11 +114,32 @@ def main():
         env['TLM_CONTEXT_REAL_CHOICES'] = '1' if args.real_choices else '0'
         try:
             display = ['--rendering-driver', 'metal', '--resolution', '960x540'] if args.native else ['--headless']
-            result = subprocess.run([GODOT, *display, '--path', str(project), '--script',
-                                     'res://tools/voices/validate_player_street_world.gd'],
-                                    env=env, timeout=480)
-            print('PLAYER STREET WORLD EXIT', result.returncode, flush=True)
-            return result.returncode
+            command = [GODOT, *display, '--path', str(project), '--script',
+                       'res://tools/voices/validate_player_street_world.gd']
+            with tempfile.TemporaryFile(mode='w+t', encoding='utf-8', errors='replace') as output:
+                try:
+                    result = subprocess.run(command, env=env, timeout=480,
+                                            stdout=output, stderr=subprocess.STDOUT)
+                    status = result.returncode
+                except subprocess.TimeoutExpired:
+                    print('PLAYER STREET WORLD timed out after 480 seconds', flush=True)
+                    status = 124
+                except OSError as error:
+                    print(f'PLAYER STREET WORLD could not launch Godot: {error}', flush=True)
+                    status = 1
+                output.seek(0)
+                passed = False
+                reported_error = False
+                for line in output:
+                    print(line, end='')
+                    diagnostic = line.lstrip()
+                    reported_error |= diagnostic.startswith(GODOT_ERRORS)
+                    passed |= diagnostic.startswith('PLAYER STREET WORLD PASS ')
+                if status == 0 and (reported_error or not passed):
+                    print('PLAYER STREET WORLD failed: Godot reported an error or omitted the pass marker')
+                    status = 1
+            print('PLAYER STREET WORLD EXIT', status, flush=True)
+            return status
         finally:
             shutil.rmtree(Path.home() / 'Library/Application Support' / Path(folder).name, ignore_errors=True)
 

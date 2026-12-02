@@ -196,6 +196,8 @@ static func escape_window(b: Node3D) -> void:
 	portal.position=Vector3(wall,1.30,bay)
 	portal.add_to_group("climbable_windows")
 	b.add_child(portal)
+	preload("res://world/suryagarh/settlements/facade_flagpole.gd").install(b, b.wood, b.iron)
+
 	b.piece(b,"WindowDeskTop",Vector3(wall-1.25,.66,bay),Vector3(2.0,.12,2.25),b.wood)
 	b.piece(b,"WindowDeskFootstool",Vector3(wall-2.69,.31,bay),Vector3(.88,.10,1.25),b.wood)
 	for z in [bay-.5,bay+.5]:

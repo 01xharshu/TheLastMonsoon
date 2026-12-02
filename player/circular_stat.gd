@@ -35,7 +35,13 @@ func _draw() -> void:
 	var fraction: float = current_value/maximum_value
 	var color: Color = critical_color if fraction<=0.2 else (low_color if fraction<=0.4 else healthy_color)
 	var outline := PackedVector2Array([center+Vector2(0,-22),center+Vector2(22,0),center+Vector2(0,22),center+Vector2(-22,0),center+Vector2(0,-22)])
-	draw_colored_polygon(outline.slice(0,4),Color(0.035,0.042,0.035,0.76))
+	var face := outline.slice(0,4)
+	var shadow := face.duplicate()
+	for index in shadow.size():
+		shadow[index] += Vector2(0,2)
+	draw_colored_polygon(shadow,Color(.009,.014,.011,.64))
+	draw_colored_polygon(face,Color(.045,.054,.043,.94))
+	draw_colored_polygon(PackedVector2Array([face[0],face[1],face[3]]),Color(.11,.128,.096,.72))
 	draw_polyline(outline,Color(0.61,0.47,0.27,0.85),1,true)
 	draw_line(outline[3],outline[0],Color(icon_color,0.65),1,true)
 	draw_line(outline[0],outline[1],Color(icon_color,0.65),1,true)

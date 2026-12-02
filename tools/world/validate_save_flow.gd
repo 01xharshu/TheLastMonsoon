@@ -46,6 +46,21 @@ func validate() -> void:
 	var shutters = world.get_node("Settlement/BhairavpurHouse1/TimberWindowFrameEast/PairedWoodShutters")
 	shutters.swing_direction=-1.0
 	shutters.restore_state(true)
+	var display: Node3D = world.find_child("SidearmSupply_utility_knife",true,false)
+	var rebuilt_display: Node3D
+	var display_parent: Node
+	if is_instance_valid(display):
+		display_parent = display.get_parent()
+		rebuilt_display = display.duplicate()
+		rebuilt_display.name = display.name
+		var before_pickup := player.global_position
+		player.global_position = display.global_position
+		display.collect(player,false)
+		player.global_position = before_pickup
+		check(display.is_queued_for_deletion(),"Police display clears on Keep")
+		await process_frame
+	else:
+		check(false,"Police knife display missing")
 	for slot in range(1,4):
 		check(saves.save_game(world,slot),"Could not create fresh slot %d" % slot)
 		check(not saves.read_slot(slot).is_empty(),"Fresh slot %d unreadable" % slot)
@@ -74,8 +89,14 @@ func validate() -> void:
 	inventory.stored_water_liters = 0
 	survival.hydration = 100
 	equipment.stowed = true
+	if is_instance_valid(rebuilt_display):
+		display_parent.add_child(rebuilt_display)
 	saves.pending_slot = 2
 	saves.apply_pending(world)
+	if is_instance_valid(rebuilt_display):
+		check(rebuilt_display.is_queued_for_deletion(),"Collected police display respawned on restore")
+	check(is_instance_valid(world.find_child("SidearmSupply_pistol",true,false)),"Untaken police sidearm disappeared")
+
 	check(player.global_position.distance_to(saved_position)<0.01,"Player position did not restore")
 	check(not door.opened and is_zero_approx(door.swing),"Manual door state did not restore from slot")
 	check(shutters.swing_direction == -1.0,"Manual shutter swing direction did not restore from slot")

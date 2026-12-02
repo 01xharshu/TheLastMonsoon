@@ -119,19 +119,33 @@ func run() -> void:
 	await physics_frame
 	check(player.first_person and not player.visual_root.visible and player.first_person_view.visible and player.get_node("CameraPivot/SpringArm3D/Camera3D").current,"original on-foot FPV and visibility restored")
 	player.set_first_person(false)
-	for menu_action in ["open_map","toggle_inventory"]:
+	for menu_action in ["pause","toggle_inventory"]:
 		player.global_position=gun.interaction_position(player)+Vector3(0,0,1.2)
 		gun.interact(player)
 		var menu_event:=InputEventAction.new();menu_event.action=menu_action;menu_event.pressed=true;Input.parse_input_event(menu_event)
 		for i in 2:await process_frame
-		var menu_open:bool=player.get_meta("map_open",false) if menu_action=="open_map" else player.inventory_ui.is_open()
-		check(gun.operator==null and menu_open,"normal "+menu_action+" safely exits gunner view")
-		if menu_action=="open_map":player.get_node("UI/WorldMap").set_open(false)
-		else:player.inventory_ui.close_inventory()
+		var inventory_open: bool = player.inventory_ui.is_open()
+		if menu_action == "pause":
+			check(gun.operator == null and not inventory_open, "pause safely exits gunner view")
+		else:
+			check(gun.operator == null and inventory_open, "inventory opens after safely exiting gunner view")
+			player.inventory_ui.close_inventory()
 		menu_event.pressed=false;Input.parse_input_event(menu_event)
 		for i in 2:await process_frame
 	player.set_physics_process(false);player.global_position=Vector3(-40,.9,0);player.set_meta("guard_wanted",true)
-	var guard:=preload("res://world/suryagarh/police/patrol_officer.gd").new();guard.name="RampartGuard0";guard.route=[Vector3(3,0,1.2),Vector3(3,0,2)];guard.position=guard.route[0];guard.set_meta("rampart_guard",true)
+	var patrol_script_path := "res://world/suryagarh/police/patrol_officer.gd"
+	var patrol_script: Script
+	if ResourceLoader.exists(patrol_script_path, "Script"):
+		patrol_script = load(patrol_script_path) as Script
+	if patrol_script == null or not patrol_script.can_instantiate():
+		check(false, "Rampart patrol fixture requires an instantiable script at " + patrol_script_path)
+		await root.get_node("SaveManager").quit_game(1)
+		return
+	var guard: Node3D = patrol_script.new()
+	guard.name = "RampartGuard0"
+	guard.route = [Vector3(3,0,1.2), Vector3(3,0,2)]
+	guard.position = guard.route[0]
+	guard.set_meta("rampart_guard", true)
 	guard.add_child(load("res://characters/npcs/thana/patrol_uniform/burkundaz_motion.glb").instantiate());world.add_child(guard);guard.add_to_group("rampart_guards")
 	for i in 5:await physics_frame
 	gun.cooldown=0;gun.loaded=false;gun.trained=false;gun.reserve=2

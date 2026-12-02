@@ -69,6 +69,7 @@ func set_open(value: bool) -> void:
 	visible = true
 	player.set_meta("scroll_open", value or motion.active)
 	if value:
+		player.cancel_held_interaction()
 		open_elapsed = 0.0
 		motion.begin(source_notice)
 		_refresh_cards()

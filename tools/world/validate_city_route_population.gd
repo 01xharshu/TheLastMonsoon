@@ -1,8 +1,15 @@
 extends SceneTree
 ## Actual populated world and natural route movement; stdout only, no test artifacts.
 var errors: Array[String] = []
+var sample_seconds := 30.0
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
+ for argument in OS.get_cmdline_user_args():
+  if argument.begins_with("--sample-seconds="):
+   sample_seconds=float(argument.trim_prefix("--sample-seconds="))
+ if not is_finite(sample_seconds) or sample_seconds<30 or sample_seconds>600:
+  push_error("City sample must be between30 and600 simulated seconds")
+  quit(2);return
  var saves:Node=root.get_node("SaveManager")
  saves.start_new_game()
  await scene_changed
@@ -38,6 +45,13 @@ func run() -> void:
   return
  print("CITY_POPULATION_PHASE sampling people=",population.pedestrians.size()," police=",population.patrols.size()," carts=",population.carts.size())
  paused=false
+ # Exercise daytime schedules too: freezing the calendar would keep the new
+ # hired porter in its legitimate freight shift forever. This controlled test
+ # releases cinematic clock locks and caps elapsed calendar time at six hours.
+ clock.current_hour=10;clock.total_game_minutes=600
+ clock.clear_mission_clock_slowdowns();clock.clock_paused=false
+ clock.game_minutes_per_real_second=minf(clock.game_minutes_per_real_second,360.0/sample_seconds)
+ clock._update_readable_time(true)
  population.set_process(false)
  var duty_origins:Dictionary={}
  for duty in get_nodes_in_group("military_duties"):
@@ -64,8 +78,39 @@ func run() -> void:
  var cart_origins:Dictionary={};var police_origins:Dictionary={}
  for cart:Node3D in population.carts:cart_origins[cart]=cart.get_node("CityRoadJourney").distance_travelled
  for officer:Node3D in population.patrols:police_origins[officer]=officer.global_position
- await create_timer(30).timeout
- print("CITY_POPULATION_DENSITY_AFTER_30S ",density_summary(population.pedestrians))
+ var progress_positions:Dictionary={}
+ var stationary_seconds:Dictionary={}
+ var longest_stationary:Dictionary={}
+ var tracked:Array[Node3D]=[]
+ tracked.assign(population.pedestrians);tracked.append_array(population.carts)
+ for actor in tracked:
+  progress_positions[actor]=actor.global_position;stationary_seconds[actor]=0.0;longest_stationary[actor]=0.0
+ var elapsed:=0.0
+ while elapsed<sample_seconds:
+  var window:=minf(10.0,sample_seconds-elapsed)
+  await create_timer(window).timeout
+  elapsed+=window
+  print("CITY_POPULATION_PROGRESS simulated_seconds=",elapsed)
+  for actor in tracked:
+   var displacement:float=actor.global_position.distance_to(progress_positions[actor])
+   # Diagnostic only: a loop can end near its start, and turns/conversation
+   # legitimately pause translation. Do not silently weaken the movement gate.
+   stationary_seconds[actor]=float(stationary_seconds[actor])+window if displacement<.1 else 0.0
+   longest_stationary[actor]=maxf(longest_stationary[actor],stationary_seconds[actor])
+   progress_positions[actor]=actor.global_position
+ var stationary:Dictionary={}
+ var stationary_states:Dictionary={}
+ for actor in tracked:
+  if float(longest_stationary[actor])<30:continue
+  stationary[str(actor.name)]=longest_stationary[actor]
+  var road:Node=actor.get_node_or_null("CityRoadJourney")
+  if road!=null:
+   stationary_states[str(actor.name)]={"position":str(actor.global_position),"yaw":actor.rotation.y,"target":str(road.route[road.direction]),"reason":road.blocked_reason,"probe":road.clearance_reason(),"wait":road.wait,"retreat":road.retreat_remaining,"passing":str(road.passing_target),"crossing_yield":road.crossing_yield,"rider":actor.boarding.rider!=null,"cargo":actor.has_meta("errand_cargo"),"transfer":actor.has_meta("errand_transfer"),"can_move":actor.can_move()}
+  else:
+   var walk:Node=actor.get_node("CityStreetJourney")
+   stationary_states[str(actor.name)]={"position":str(actor.global_position),"action":actor.get_meta("street_action",""),"activity":actor.get_meta("daily_activity",""),"reason":walk.last_obstacle,"target":str(walk.route[walk.goal]),"detour":str(walk.detour),"wait":walk.wait,"pace":walk.pace_scale,"paused":walk.paused,"physics_active":walk.is_physics_processing()}
+ print("CITY_SUSTAINED_PROGRESS ",JSON.stringify({"sample_seconds":sample_seconds,"stationary_translation_windows":stationary,"states":stationary_states,"scope":"ten-second position samples; diagnostic, not full route completion"}))
+ print("CITY_POPULATION_DENSITY_AFTER_%.0fS "%sample_seconds,density_summary(population.pedestrians))
  var social_people:Array[Node3D]=[]
  for journey:Node in world.get_node("PopulationSocial").members:
   if is_instance_valid(journey) and is_instance_valid(journey.actor):social_people.append(journey.actor)
@@ -118,13 +163,13 @@ func run() -> void:
   var starts:Dictionary={}
   for duty in station_duties:starts[duty]=duty.walked
   await create_timer(15).timeout
-  print("CITY_POPULATION_DENSITY_ALL_REGISTERED_45S ",density_summary(social_people))
+  print("CITY_POPULATION_DENSITY_ALL_REGISTERED_%.0fS "%(sample_seconds+15),density_summary(social_people))
   for duty in station_duties:
    var distance:float=duty.walked-float(starts[duty])
    station_progress[str(duty.actor.name)]={"walked":distance,"position":str(duty.actor.global_position),"target":str(duty.points[duty.index]),"duty_state":str(duty.actor.get("duty_state")),"external_motion":duty.actor.get_meta("external_combat_motion",false),"police_engaged":duty.actor.get_meta("police_engaged",false),"combat_action":duty.actor.get_meta("combat_action",""),"wait":duty.wait,"navigation":str(duty.navigation)}
    if distance<1:errors.append("station guard duty blocked: "+str(duty.actor.name))
  else:errors.append("inquiry duty owners not ready")
- print("CITY_POPULATION_RESULT ",JSON.stringify({"passed":errors.is_empty(),"people":population.pedestrians.size(),"police":population.patrols.size(),"carts":population.carts.size(),"military_duties":duty_progress,"station_duties":station_progress,"traffic_officers":traffic_officers,"moving_people":moved,"moving_police":moved_police,"moving_carts":moved_carts,"routes":moving_routes,"blocked_people":blocked,"stopped_carts":stopped_carts,"errors":errors}))
+ print("CITY_POPULATION_RESULT ",JSON.stringify({"passed":errors.is_empty(),"sample_seconds":sample_seconds,"people":population.pedestrians.size(),"police":population.patrols.size(),"carts":population.carts.size(),"military_duties":duty_progress,"station_duties":station_progress,"traffic_officers":traffic_officers,"moving_people":moved,"moving_police":moved_police,"moving_carts":moved_carts,"routes":moving_routes,"blocked_people":blocked,"stopped_carts":stopped_carts,"errors":errors}))
  for argument in OS.get_cmdline_user_args():
   if argument.begins_with("--output=") and DisplayServer.get_name()!="headless":
    var cart:Node3D=population.carts[2]

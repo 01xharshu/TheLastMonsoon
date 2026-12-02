@@ -151,7 +151,7 @@ func read_slot(slot: int) -> Dictionary:
 		if data.has(key) and not _valid_save_number(data[key]): return {}
 	for key in ["items","survival","weapon","fame","dev_story","community_story","rebellion_story","weapon_seller","bank_account","consignment_story","dev_inquiry","population_expansion","city_route_population","household_roles","door_states","household_cattle","river_routines","npc_activities","port_hiring","draft_yards","village_activities","administrative_services","institution_operations"]:
 		if data.has(key) and not data[key] is Dictionary: return {}
-	for key in ["remaining_weapon_ids","remaining_ammunition_ids","remaining_medical_ids","remaining_household_ids","opened_treasure_chests","cart_states","horse_states","collected_forage_ids"]:
+	for key in ["remaining_weapon_ids","remaining_civic_display_ids","remaining_ammunition_ids","remaining_medical_ids","remaining_household_ids","taken_chacha_items","opened_treasure_chests","cart_states","horse_states","collected_forage_ids"]:
 		if data.has(key) and not data[key] is Array: return {}
 	for section in ["npc_activities", "administrative_services", "institution_operations"]:
 		for record in data.get(section,{}).values():
@@ -286,9 +286,11 @@ func save_game(world: Node3D, slot: int) -> bool:
 			"pistol_rounds":actor.get_node("PistolCombat").rounds,
 			"double_gun_rounds":actor.get_node("DoubleGunCombat").rounds},
 		"remaining_weapon_ids": _remaining_weapon_pickup_ids(world),
+		"remaining_civic_display_ids": _remaining_civic_display_ids(world),
 		"remaining_ammunition_ids": _remaining_ammunition_ids(world),
 		"remaining_medical_ids": _remaining_medical_ids(world),
 		"remaining_household_ids": _remaining_household_ids(world),
+		"taken_chacha_items": _taken_chacha_items(world),
 		"opened_treasure_chests": _opened_treasure_chest_ids(world),
 		"door_states": _door_states(world),
 		"cart_states": preload("res://vehicles/cart_save_state.gd").collect(world),
@@ -332,8 +334,20 @@ func save_game(world: Node3D, slot: int) -> bool:
 		return false
 	last_error = ""
 	if slot != CHECKPOINT_SLOT:
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(slot_path(slot)), ProjectSettings.globalize_path(slot_path(CHECKPOINT_SLOT)))
+		_copy_checkpoint(slot)
 	return true
+
+func _copy_checkpoint(slot: int) -> void:
+	var checkpoint := ProjectSettings.globalize_path(slot_path(CHECKPOINT_SLOT))
+	var temporary := checkpoint + ".copy.tmp"
+	var source := ProjectSettings.globalize_path(slot_path(slot))
+	var error := DirAccess.copy_absolute(source, temporary)
+	if error == OK:
+		error = DirAccess.rename_absolute(temporary, checkpoint)
+	if error != OK:
+		if FileAccess.file_exists(temporary):
+			DirAccess.remove_absolute(temporary)
+		push_warning("Could not update the journey checkpoint from slot %d: %s" % [slot, error_string(error)])
 
 func start_new_game() -> void:
 	WorldAudio.set_opening_quiet(true)
@@ -371,11 +385,15 @@ func apply_pending(world: Node3D) -> void:
 			world.add_child(opening)
 			opening.start(world)
 		return
-	var data := read_slot(pending_slot)
-	if pending_slot != CHECKPOINT_SLOT and not data.is_empty():
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(slot_path(pending_slot)), ProjectSettings.globalize_path(slot_path(CHECKPOINT_SLOT)))
+	var slot := pending_slot
+	var data := read_slot(slot)
 	pending_slot = -1
-	if data.is_empty(): return
+	if data.is_empty():
+		last_error = "The selected save became unavailable while loading."
+		push_warning("Journey restore failed: slot %d became unreadable" % slot)
+		return
+	if slot != CHECKPOINT_SLOT:
+		_copy_checkpoint(slot)
 	var actor: CharacterBody3D = world.get_node("Player")
 	var coords: Array = data.position
 	var x := clampf(float(coords[0]),-860.0,860.0)
@@ -470,6 +488,7 @@ func apply_pending(world: Node3D) -> void:
 	if world.has_node("PopulationExpansion") and data.get("population_expansion",{}) is Dictionary:
 		world.get_node("PopulationExpansion").restore_route_state(data.get("population_expansion",{}))
 	restore_household_pickups(world,data)
+	restore_chacha_pickups(world,data,inventory)
 	if data.get("remaining_medical_ids") is Array:
 		for pickup in world.get_tree().get_nodes_in_group("medical_supplies"):
 			if world.is_ancestor_of(pickup) and not pickup.persistence_id() in data.remaining_medical_ids:
@@ -478,16 +497,20 @@ func apply_pending(world: Node3D) -> void:
 		for pickup in world.get_tree().get_nodes_in_group("ammunition_pickups"):
 			if world.is_ancestor_of(pickup) and not pickup.persistence_id() in data.remaining_ammunition_ids:
 				pickup.queue_free()
+	if data.get("remaining_civic_display_ids") is Array:
+		for pickup in world.get_tree().get_nodes_in_group("civic_display_pickups"):
+			if world.is_ancestor_of(pickup) and str(world.get_path_to(pickup)) not in data.remaining_civic_display_ids:
+				pickup.queue_free()
 	if data.has("remaining_weapon_ids"):
 		var remaining: Array = data.remaining_weapon_ids
 		for pickup in world.get_tree().get_nodes_in_group("weapon_pickups"):
-			if not pickup.persistence_id() in remaining:
+			if world.is_ancestor_of(pickup) and not pickup.persistence_id() in remaining:
 				pickup.queue_free()
 	elif data.has("remaining_weapon_pickups"):
 		# Older saves used engine-generated paths, which change when room props
 		# are added. Preserve unowned weapons and suppress already acquired ones.
 		for pickup in world.get_tree().get_nodes_in_group("weapon_pickups"):
-			if inventory.has_item(pickup.weapon_id): pickup.queue_free()
+			if world.is_ancestor_of(pickup) and inventory.has_item(pickup.weapon_id): pickup.queue_free()
 	for chest in world.get_tree().get_nodes_in_group("treasure_chests"):
 		if String(chest.get_path()) in data.get("opened_treasure_chests",[]):
 			chest.restore_opened()
@@ -533,8 +556,15 @@ func _collected_forage_ids(world: Node3D) -> Array[String]:
 func _remaining_weapon_pickup_ids(world: Node3D) -> Array[String]:
 	var remaining: Array[String] = []
 	for pickup in world.get_tree().get_nodes_in_group("weapon_pickups"):
-		if is_instance_valid(pickup) and not pickup.is_queued_for_deletion():
+		if world.is_ancestor_of(pickup) and not pickup.is_queued_for_deletion():
 			remaining.append(pickup.persistence_id())
+	return remaining
+
+func _remaining_civic_display_ids(world: Node3D) -> Array[String]:
+	var remaining: Array[String] = []
+	for pickup in world.get_tree().get_nodes_in_group("civic_display_pickups"):
+		if world.is_ancestor_of(pickup) and not pickup.is_queued_for_deletion():
+			remaining.append(str(world.get_path_to(pickup)))
 	return remaining
 
 func _remaining_ammunition_ids(world: Node3D) -> Array[String]:
@@ -667,6 +697,19 @@ func _restore_door_states(world: Node3D,states: Dictionary) -> void:
 					node.locked=node.manual_locked or (node.night_lock and not node.always_open and not node.hours_allow_entry(clock.current_hour))
 				node.restore_state(value.opened)
 			else: node.restore_state(value)
+
+func _taken_chacha_items(world: Node3D) -> Array[String]:
+	var items: Array[String] = []
+	for rack in world.get_tree().get_nodes_in_group("family_weapon_racks"):
+		if world.is_ancestor_of(rack) and rack.taken:
+			items.append(rack.item_id)
+	return items
+
+func restore_chacha_pickups(world: Node3D, data: Dictionary, inventory: InventoryComponent) -> void:
+	for rack in world.get_tree().get_nodes_in_group("family_weapon_racks"):
+		if not world.is_ancestor_of(rack): continue
+		var taken: bool = rack.item_id in data.taken_chacha_items if data.has("taken_chacha_items") else inventory.has_item(rack.item_id)
+		rack.set_taken(taken)
 
 func _remaining_household_ids(world: Node3D) -> Array[String]:
 	var remaining: Array[String] = []

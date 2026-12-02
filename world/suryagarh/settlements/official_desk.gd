@@ -41,15 +41,6 @@ static func build(builder: Node3D, parent: Node3D, at: Vector3, yaw: float, seni
 	builder.piece(desk,"KneeholeApron",Vector3(0,height-.15,.40),Vector3(1.03,.14,.07),wood,false)
 	if senior:
 		rug(builder,desk)
-		var lamp: Node3D = preload("res://objects/household/oil_lamp_visual.tscn").instantiate()
-		desk.add_child(lamp)
-		lamp.position = Vector3(-.73,height,.19)
-		var light := OmniLight3D.new()
-		lamp.add_child(light)
-		light.position.y = .18
-		light.light_color = Color(1,.76,.50)
-		light.light_energy = .85
-		light.omni_range = 2.6
 	return desk
 
 static func rug(builder: Node3D, desk: Node3D) -> void:

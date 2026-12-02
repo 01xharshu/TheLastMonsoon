@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--stagger-live-population", action="store_true")
     parser.add_argument("--headless-population-trace", action="store_true")
     parser.add_argument("--trace-live-population", action="store_true")
+    parser.add_argument("--village-alleys", action="store_true")
     parser.add_argument("--live-lod", choices=["original", "candidate"])
     parser.add_argument("--geometry", action="store_true")
     parser.add_argument("--moving-lod", action="store_true")
@@ -108,6 +109,8 @@ def main():
             command += ["--script", "res://tools/world/" + script, "--"]
             if args.live_lod:
                 command += ["--quality=1", "--skip-intro", "--live-lod-route", "--area=" + args.area]
+                if args.village_alleys:
+                    command += ["--village-alleys"]
                 if args.stagger_live_population:
                     command += ["--stagger-live-population"]
                 if args.trace_live_population:

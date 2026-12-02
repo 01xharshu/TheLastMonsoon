@@ -19,6 +19,120 @@ var returning := false
 var blocked_seconds := 0.0
 var clothing_fit := preload("res://player/window_climb_clothing.gd").new()
 
+var upper_portal: Node3D
+var hanging := false
+var lowering := false
+var hang_target := Vector3.ZERO
+var lower_path: Array[Vector3] = []
+
+func seek_upper_departure(actor: CharacterBody3D) -> bool:
+	var forward: Vector3 = actor.visual_root.global_basis.z
+	for portal in actor.get_tree().get_nodes_in_group("upper_traversal_windows"):
+		if not portal.has_meta("departure_bar") or not portal.opened:
+			continue
+		var outward: Vector3 = portal.global_basis.x.normalized()
+		var offset: Vector3 = actor.global_position - portal.global_position
+		if forward.dot(outward) < .65 or offset.dot(outward) > -.38 or offset.dot(outward) < -1.5:
+			continue
+		if absf(offset.dot(Vector3.UP.cross(outward))) > .48 or absf(offset.y) > .72:
+			continue
+		if _start_upper(actor, portal, true):
+			return true
+	return false
+
+func catch_upper(actor: CharacterBody3D, portal: Node3D) -> bool:
+	if not is_instance_valid(portal) or not portal.is_in_group("upper_traversal_windows"):
+		return false
+	var outward := portal.global_basis.x.normalized()
+	var offset := actor.global_position - portal.global_position
+	if absf(offset.dot(Vector3.UP.cross(outward))) > .67 or absf(offset.y + .76) > .55:
+		return false
+	var distance := offset.dot(outward)
+	if distance < .52 or distance > 1.62:
+		return false
+	return _start_upper(actor, portal, false)
+
+func _start_upper(actor: CharacterBody3D, portal: Node3D, from_inside: bool) -> bool:
+	var outward := portal.global_basis.x.normalized()
+	var edge := portal.global_position
+	var target := edge + outward * .95 - Vector3.UP * .78
+	var path: Array[Vector3] = []
+	if from_inside:
+		path.append(edge - outward * .60 + Vector3.UP * .54)
+		path.append(edge + outward * .95 + Vector3.UP * .54)
+	path.append(target)
+	var previous := actor.global_position
+	for point in path:
+		if not solid.can_move(actor, previous, point, .9):
+			return false
+		previous = point
+	upper_portal = portal
+	sill = edge
+	normal = outward
+	tangent = Vector3.UP.cross(normal).normalized()
+	hang_target = target
+	lower_path = path
+	lowering = true
+	hanging = false
+	profile = "window"
+	surface = null
+	deep_sill = false
+	progress = 0.0
+	body_clearance = .54
+	bend_amount = 1.0
+	saved_mask = actor.collision_mask
+	solid.begin(actor, .9)
+	active = true
+	actor.velocity = Vector3.ZERO
+	actor.set_meta("climbing", true)
+	actor.visual_root.global_rotation.y = atan2(-normal.x, -normal.z)
+	var gear: Node = actor.get_node("VisualRoot/CharacterVisual").equipment
+	gear.stowed = true
+	gear._refresh()
+	return true
+
+func advance_lower(actor: CharacterBody3D, delta: float) -> bool:
+	var next := actor.global_position.move_toward(lower_path[0], delta * 3.2)
+	if not solid.move_to(actor, next, .9):
+		return false
+	if actor.global_position.distance_to(lower_path[0]) < .025:
+		lower_path.pop_front()
+	if lower_path.is_empty():
+		lowering = false
+		hanging = true
+	return true
+
+func commit_upper(actor: CharacterBody3D) -> bool:
+	if not is_instance_valid(upper_portal) or not upper_portal.opened:
+		return false
+	var space := actor.get_world_3d().direct_space_state
+	var inner := sill - normal * .95
+	var floor_ray := PhysicsRayQueryParameters3D.create(inner+Vector3.UP*.3, inner-Vector3.UP*1.8, actor.collision_mask)
+	floor_ray.exclude = [actor.get_rid()]
+	var hit := space.intersect_ray(floor_ray)
+	if hit.is_empty() or hit.normal.y < .7:
+		return false
+	var destination: Vector3 = hit.position + Vector3.UP * .94
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = solid.original_shape
+	query.transform = Transform3D(Basis.IDENTITY, destination)
+	query.collision_mask = actor.collision_mask
+	query.exclude = [actor.get_rid()]
+	if not space.intersect_shape(query, 1).is_empty():
+		return false
+	var raised := sill + normal * .38 + Vector3.UP * body_clearance
+	var crossed := sill - normal * .52 + Vector3.UP * body_clearance
+	var lift := hang_target + Vector3.UP * (body_clearance + .78)
+	start = actor.global_position
+	if not solid.can_move(actor, start, lift, .9) or not solid.can_move(actor, lift, raised, .9) or not solid.can_move(actor, raised, crossed, .9) or not solid.can_move(actor, crossed, destination, .9):
+		return false
+	landing = destination
+	progress = 0.0
+	returning = false
+	blocked_seconds = 0.0
+	hanging = false
+	return true
+
 func start_ledge(actor: CharacterBody3D, point: Vector3, outward: Vector3, destination: Vector3, height: float) -> bool:
 	surface = null
 	profile = "low_step" if height<=1.05 else "high_mantle"
@@ -33,6 +147,9 @@ func start_ledge(actor: CharacterBody3D, point: Vector3, outward: Vector3, desti
 	return _begin(actor)
 
 func _begin(actor: CharacterBody3D) -> bool:
+	upper_portal = null
+	hanging = false
+	lowering = false
 	start = actor.global_position
 	var centre := Vector3.UP*.30 if profile!="window" else Vector3.ZERO
 	var raised := sill+normal*.38+Vector3.UP*body_clearance
@@ -111,7 +228,13 @@ func advance(actor: CharacterBody3D, delta: float) -> void:
 	var raised: Vector3 = sill+normal*.38+Vector3.UP*body_clearance
 	var crossed: Vector3 = sill-normal*.52+Vector3.UP*body_clearance
 	var destination := actor.global_position
-	if progress<.32: destination = start.lerp(raised,smoothstep(0.0,.32,progress))
+	if is_instance_valid(upper_portal) and progress < .32:
+		var lift := hang_target + Vector3.UP * (body_clearance + .78)
+		if progress < .23:
+			destination = start.lerp(lift, smoothstep(0.0, .23, progress))
+		else:
+			destination = lift.lerp(raised, smoothstep(.23, .32, progress))
+	elif progress<.32: destination = start.lerp(raised,smoothstep(0.0,.32,progress))
 	elif progress<.80: destination = raised.lerp(crossed,smoothstep(.32,.80,progress))
 	else: destination = crossed.lerp(landing,smoothstep(.80,1.0,progress))
 	if not solid.move_to(actor,destination,.9):
@@ -136,7 +259,25 @@ func advance(actor: CharacterBody3D, delta: float) -> void:
 	else:
 		blocked_seconds = 0.0
 
+func _pose_upper_hang(visual: Node, delta: float) -> void:
+	if visual.motion_tree != null:
+		visual.motion_tree.update_climb(delta, .28, "hang")
+	visual.model.position = Vector3(0, -1.05, .38)
+	visual.model.rotation = Vector3.ZERO
+	visual.skeleton.force_update_all_bone_transforms()
+	for side in ["l", "r"]:
+		var index: int = visual.skeleton.find_bone("hand_" + side)
+		var palm: Vector3 = sill + normal * .30 + tangent * (-.32 if side == "l" else .32)
+		for iteration in 3:
+			var hand: Transform3D = visual.skeleton.get_bone_global_pose(index)
+			visual.equipment._solve_arm(side, visual.skeleton.to_local(palm) - hand.basis * visual.equipment.palm_offsets[side])
+			visual.skeleton.force_update_all_bone_transforms()
+		visual.equipment._grasp(side, .54, false)
+
 func pose(visual: Node, delta: float) -> void:
+	if (hanging or lowering) and is_instance_valid(upper_portal):
+		_pose_upper_hang(visual, delta)
+		return
 	var u := progress
 	if profile == "window": clothing_fit.apply(visual.model,u)
 	var weight := 1.0

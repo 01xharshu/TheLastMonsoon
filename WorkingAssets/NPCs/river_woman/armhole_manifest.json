@@ -1,0 +1,12 @@
+{
+  "status": "SOURCE_ONLY_CONSTRUCTION_STUDY",
+  "source": "WorkingAssets/NPCs/river_woman/river_woman_armholes.blend",
+  "source_sha256": "6925494001d1b6b4809d1ddc2ee295ff2a5bfe0235f533d4659e01c34d5de088",
+  "donor_sha256": "9164a39827b6df293000bc98907b9e177cdbb6ff2d07074fa69b953c408c3990",
+  "construction": "Continuous arm-weight boundary at0.5; protected central bust and lower foundation",
+  "foundation_triangles": 1642,
+  "shape_keys": 675,
+  "visual_approved": false,
+  "motion_approved": false,
+  "in_world": false
+}

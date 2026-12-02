@@ -42,9 +42,17 @@ func run() -> void:
  var head:int=driver._skeleton.find_bone("head");var before:Quaternion=driver._skeleton.get_bone_pose_rotation(head)
  service.announce_arrival("Bhairavpur")
  check(service.dialogue_voice.playing and service.dialogue_voice.stream!=null,"Arrival plays the Indian driver voice")
- for frame in 15:await physics_frame
+ # Recorded speech uses monotonic wall time. Fixed-FPS headless frames can
+ # finish before its .35s attack envelope; observe the actual rendered-frame pose.
+ var speech_deadline:=Time.get_ticks_msec()+1500
+ var speaking_motion:=0.0
+ while Time.get_ticks_msec()<speech_deadline and service.speech_remaining>0:
+  await process_frame
+  speaking_motion=maxf(speaking_motion,driver._skeleton.get_bone_pose_rotation(head).angle_to(before))
+  if speaking_motion>.05 and service.speech_age>=.1:break
  check(driver.get_meta("driver_speaking",false) and service.caption.visible,"Arrival dialogue drives speaking state")
- check(driver._skeleton.get_bone_pose_rotation(head).angle_to(before)>.05,"Speaking head turn/nod is applied to the real rig")
+ check(speaking_motion>.05,"Speaking head turn/nod is applied to the real rig")
+ print("PUBLIC PASSENGER SPEECH ",JSON.stringify({"wall_age":service.speech_age,"head_motion_rad":speaking_motion}))
  check("Bhairavpur" in service.caption.text,"Correct arrival place")
  service.cancel_announcement()
  check(not service.dialogue_voice.playing,"Cancelled arrival stops driver speech")

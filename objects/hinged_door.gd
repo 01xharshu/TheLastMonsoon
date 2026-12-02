@@ -29,13 +29,17 @@ var swing := 1.0:
 var last_safe_swing := 1.0
 var iron: StandardMaterial3D
 
+func _has_low_latch() -> bool:
+	return inside_only
+
 func build(material: Material) -> void:
 	# Callers specify the left jamb; place the prompt at the central latch.
 	position.x += width*.5
 	interaction_icon = "gate"
 	if outside_latch_access: secondary_interaction_text = "Lock or unlock gate"
 	interaction_max_distance = 3.0
-	marker_height = height*.18 if inside_only else minf(height*.50,1.22)
+	var low_latch := _has_low_latch()
+	marker_height = height*.18 if low_latch else minf(height*.50,1.22)
 	add_to_group("house_doors")
 	iron = StandardMaterial3D.new()
 	iron.albedo_color = Color(.12,.105,.09)
@@ -64,7 +68,7 @@ func build(material: Material) -> void:
 				_visual(pivot,"StrapRivet",Vector3(-side*(.08+rivet*leaf_width*.17),y,.08),Vector3(.024,.024,.016),iron)
 		var brace := _visual(pivot,"InnerDiagonalBrace",Vector3(-side*leaf_width*.5,height*.47,-.084),Vector3(sqrt(pow(leaf_width*.80,2)+pow(height*.52,2)),.10,.045),timber)
 		brace.rotation.z = side*atan2(height*.52,leaf_width*.80)
-		_visual(pivot,"LatchPlate",Vector3(-side*(leaf_width-.12),(height*.18 if inside_only else minf(height*.52,1.25)),.075),Vector3(.13,.24,.025),iron)
+		_visual(pivot,"LatchPlate",Vector3(-side*(leaf_width-.12),(height*.18 if low_latch else minf(height*.52,1.25)),.075),Vector3(.13,.24,.025),iron)
 		# A rounded iron pull, rather than a painted mark on the leaf.
 		var pull := MeshInstance3D.new()
 		pull.name = "IronPullRing"
@@ -76,7 +80,7 @@ func build(material: Material) -> void:
 		pull.mesh = ring
 		pull.material_override = iron
 		pull.rotation.x = PI*.5
-		pull.position = Vector3(-side*(leaf_width-.12),(height*.18 if inside_only else minf(height*.50,1.22)),.115)
+		pull.position = Vector3(-side*(leaf_width-.12),(height*.18 if low_latch else minf(height*.50,1.22)),.115)
 		pivot.add_child(pull)
 		var inner_pull := pull.duplicate() as MeshInstance3D
 		inner_pull.name="InteriorPullRing"
@@ -89,7 +93,7 @@ func build(material: Material) -> void:
 		collision.shape = shape
 		add_child(collision)
 		leaf_shapes.append(collision)
-		_visual(pivot,"InteriorLatchBar",Vector3(-side*(leaf_width-.18),(height*.18 if inside_only else minf(height*.52,1.25)),-.11),Vector3(.34,.07,.05),iron)
+		_visual(pivot,"InteriorLatchBar",Vector3(-side*(leaf_width-.18),(height*.18 if low_latch else minf(height*.52,1.25)),-.11),Vector3(.34,.07,.05),iron)
 	for pivot in leaf_pivots: _batch_leaf(pivot)
 	rotation.y = 0
 	swing = 1.0 if opened else 0.0

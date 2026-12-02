@@ -47,7 +47,10 @@ func _run() -> void:
 	camera=Camera3D.new();camera.fov=58;scene.add_child(camera);camera.make_current()
 	for i in 4:await get_tree().physics_frame
 	var homes:=get_tree().get_nodes_in_group("bhairavpur_home")
-	check(homes.size()==33,"all original homes retained")
+	var village = load("res://world/suryagarh/settlements/bhairavpur_village.gd")
+	check(homes.size()==village.HOME_COUNT,"all village homes present")
+	for index in village.ORIGINAL_HOME_COUNT:
+		check(homes.any(func(home): return home.name == "BhairavpurHouse%d"%index),"original home %d retained"%index)
 	var timber_count:=0;var fences:=0;var hearths:=0;var flues:=0
 	for home: Node3D in homes:
 		if home.get_meta("wall_construction","")=="timber":timber_count+=1

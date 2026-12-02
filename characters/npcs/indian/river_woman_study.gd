@@ -44,6 +44,11 @@ var seated_knee_spread: float=.20
 var work_foot_spread: float=.17
 var seated_foot_spread: float=-.04
 var seated_foot_forward: float=.32
+var work_elbow_forward: float=-.15
+var work_elbow_height: float=-.18
+var work_elbow_spread: float=.45
+var work_pot_forward: float=.24
+var work_parked_forward: float=.28
 
 var fear_amount := 0.0
 var alarm_blend_age := -1.0
@@ -252,7 +257,7 @@ func _evaluate(delta: float) -> void:
 	var desired_heading := atan2(-facing.x, -facing.z)
 	if not walking and action not in ["deliver","home"]: desired_heading=-PI/2.0 if travel_override else desired_heading
 	rotation.y = lerp_angle(rotation.y,desired_heading,1.0-exp(-delta*6.0)) if walking and delta>0.0 else desired_heading
-	var reach_yaw:float=-atan2(.22,.28) if refined_work_motion else 0.0
+	var reach_yaw:float=-atan2(.22,work_parked_forward) if refined_work_motion else 0.0
 	if action=="wash" and refined_work_motion:
 		rotation.y+=reach_yaw*smoothstep(0.0,.45,time)*(1.0-smoothstep(1.5,1.95,time))
 	if action=="pickup_pot":
@@ -296,7 +301,7 @@ func _evaluate(delta: float) -> void:
 		Contact.orient(skeleton, "foot_"+side, foot_basis)
 	# Pot follows a continuous, externally defined path; hands reach its handles.
 	var carry := Vector3(gait_sway*.35*locomotion_blend, .88+gait_bob*.7*locomotion_blend, -.30)
-	var dip := Vector3(0, .09+water_level-.01-bank.y, -.24 if refined_work_motion else -.52)
+	var dip := Vector3(0, .09+water_level-.01-bank.y, -work_pot_forward if refined_work_motion else -.52)
 	var pot_local := carry
 	var tilt := 0.0
 	if action == "lower_pot":
@@ -308,13 +313,13 @@ func _evaluate(delta: float) -> void:
 	if action == "lift_pot":
 		pot_local = dip.lerp(carry, smoothstep(0.0, 1.0, blend))
 		tilt = deg_to_rad(115.0)*(1.0-smoothstep(0.0, 1.0, blend))
-	if action in ["sit_down", "talk", "stand_up"]: pot_local = Vector3(.22, .17, -.28 if refined_work_motion else -.32)
-	if action == "wash": pot_local = carry.lerp(Vector3(.22, .17, -.28 if refined_work_motion else -.32), smoothstep(0.0, 1.0, minf(time/1.5, 1.0)))
-	if action == "deliver": pot_local = carry.lerp(Vector3(0, .17, -.28 if refined_work_motion else -.32), smoothstep(0.0, 1.0, minf(blend*2.0, 1.0)))
-	if action == "home": pot_local = Vector3(0, .17, -.28 if refined_work_motion else -.32)
+	if action in ["sit_down", "talk", "stand_up"]: pot_local = Vector3(.22, .17, -work_parked_forward if refined_work_motion else -.32)
+	if action == "wash": pot_local = carry.lerp(Vector3(.22, .17, -work_parked_forward if refined_work_motion else -.32), smoothstep(0.0, 1.0, minf(time/1.5, 1.0)))
+	if action == "deliver": pot_local = carry.lerp(Vector3(0, .17, -work_parked_forward if refined_work_motion else -.32), smoothstep(0.0, 1.0, minf(blend*2.0, 1.0)))
+	if action == "home": pot_local = Vector3(0, .17, -work_parked_forward if refined_work_motion else -.32)
 	pot.visible = true
 	var bank_rotation := -PI/2.0 if travel_override else atan2(-(bank-home).x, -(bank-home).z)
-	var parked_origin:Vector3=Transform3D(Basis(Vector3.UP,bank_rotation),bank)*Vector3(.22,.17,-.28 if refined_work_motion else -.32)
+	var parked_origin:Vector3=Transform3D(Basis(Vector3.UP,bank_rotation),bank)*Vector3(.22,.17,-work_parked_forward if refined_work_motion else -.32)
 	var parked:=Transform3D(Basis(Vector3.UP,bank_rotation+reach_yaw),parked_origin)
 	pot.global_transform = global_transform * Transform3D(Basis(Vector3.RIGHT, -tilt), pot_local)
 	if action in ["sit_down", "talk", "stand_up"]: pot.global_transform = parked
@@ -478,7 +483,9 @@ func _reach_hand(side: String, target: Vector3) -> void:
 		var elbow:=skeleton.to_global(Contact.point(skeleton,"lowerarm_"+side))
 		var wrist:=skeleton.to_global(Contact.point(skeleton,"hand_"+side))
 		hand_diagnostics[side]={"shoulder":to_local(shoulder),"target":to_local(target),"span":shoulder.distance_to(elbow)+elbow.distance_to(wrist),"distance":shoulder.distance_to(target)}
-	var pole := shoulder + global_basis*Vector3((-.45 if side=="l" else .45) if refined_work_motion else (-.3 if side=="l" else .3), -.18, -.15 if refined_work_motion else .08)
+	var work_reach:bool=refined_work_motion and action in ["lower_pot","fill","lift_pot","wash","pickup_pot","deliver"]
+	var spread:float=work_elbow_spread if work_reach else (.45 if refined_work_motion else .3)
+	var pole := shoulder + global_basis*Vector3(-spread if side=="l" else spread, work_elbow_height if work_reach else -.18, work_elbow_forward if work_reach else (-.15 if refined_work_motion else .08))
 	hand_errors[side] = Contact.reach(skeleton, "upperarm_"+side, "lowerarm_"+side, "hand_"+side, target, pole)
 
 func _orient_grip(side: String, direction: Vector3) -> void:
@@ -505,6 +512,14 @@ func _load_river_motion() -> void:
 	var path := "res://characters/npcs/activity_people/river_activity.glb" if OS.get_environment("TLM_RIVER_ACTIVITY_CLOTH")=="1" else "res://characters/npcs/motion/river_woman/river_woman_rigged_candidate.glb"
 	if OS.get_environment("TLM_RIVER_SECONDARY")=="1":
 		path="res://characters/npcs/activity_people/river_activity_secondary_relaxed.glb" if OS.get_environment("TLM_RIVER_RELAXED")=="1" else "res://characters/npcs/activity_people/river_activity_secondary.glb";refined_work_motion=true
+	# Contact-fit studies may supply an imported candidate from their local project.
+	var contact_candidate := OS.get_environment("TLM_RIVER_CONTACT_ASSET")
+	if not contact_candidate.is_empty():
+		if ResourceLoader.exists(contact_candidate, "PackedScene"):
+			path = contact_candidate
+			refined_work_motion = true
+		else:
+			push_warning("River contact candidate is unavailable; using the configured river outfit: " + contact_candidate)
 	var figure := preload("res://characters/human_scene.gd").instantiate(path)
 	if figure == null:
 		push_error("Cannot load Indian motion candidate: " + path)

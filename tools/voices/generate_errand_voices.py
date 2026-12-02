@@ -2,6 +2,7 @@
 """Generate Indic Parler errand calls and early Chacha training dialogue."""
 import argparse
 import hashlib
+import json
 import os
 import signal
 import tempfile
@@ -159,10 +160,41 @@ def lesson_key(text):
     return hashlib.sha256(('Chacha\n' + text).encode()).hexdigest()
 
 
+ARJUN_CALLOUTS = {
+    "arjun_callout_close_landing": ("Ah… thank God.", "relieved, with a short breath out"),
+    "arjun_callout_rooftop_view": ("Whoa… what a view.", "quietly surprised, taking in the view"),
+    "arjun_callout_risky_move": ("Here we go.", "focused, speaking softly under his breath"),
+    "arjun_callout_combat_done": ("Oh… one more.", "shaken and weary, taking a short breath"),
+    "arjun_callout_combat_threat": ("Oh no… there’s another one. This is bad.", "tense and breathless, with restrained alarm"),
+    "arjun_callout_mission_complete": ("That’s a start.", "relieved and quietly determined"),
+}
+
+
+def write_callout_envelope(target, audio, sample_rate):
+    import numpy as np
+
+    # Fifty samples per second. Normalize to a voiced percentile to keep
+    # pauses quiet and keep an isolated loud syllable from flattening the rest.
+    audio = np.asarray(audio)
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    step = max(1, round(sample_rate / 50))
+    rms = np.array([
+        float(np.sqrt(np.mean(audio[start:start + step] ** 2)))
+        for start in range(0, len(audio), step)
+    ])
+    scale = max(float(np.percentile(rms, 90)), .015)
+    weights = np.clip((rms / scale - .12) * .85, 0, 1)
+    target.with_name(target.stem + "_envelope.json").write_text(
+        json.dumps({"step": step / sample_rate, "weights": weights.round(3).tolist()}) + "\n"
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--model', default='naklitechie/indic-parler-tts')
     parser.add_argument('--device', choices=('cpu', 'mps'), default='cpu')
+    parser.add_argument("--arjun-callouts", action="store_true", help="Generate only the Raghav gameplay callouts.")
     args = parser.parse_args()
     # Ensure a normal termination removes any unfinished output file.
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
@@ -180,17 +212,24 @@ def main():
     model.eval()
     OUTPUT.mkdir(parents=True, exist_ok=True)
     pairs = LINES + tuple((lesson_key(text), 'Ravi', text) for text in LESSONS) + context_pairs()
+    if args.arjun_callouts:
+        pairs = tuple((name, "Raghav", line) for name, (line, _) in ARJUN_CALLOUTS.items())
     for name, speaker, text in pairs:
         target = OUTPUT / (name + '.wav')
         if target.exists():
             try:
                 prior, prior_rate = sf.read(target)
                 if prior.size and prior_rate > 0 and len(prior) / prior_rate > .2 and np.isfinite(prior).all() and float(np.sqrt(np.mean(prior * prior))) >= .0001:
+                    if name in ARJUN_CALLOUTS:
+                        write_callout_envelope(target, prior, prior_rate)
                     continue
             except (OSError, RuntimeError, ValueError):
                 pass
             print(f'Regenerating invalid existing clip: {target}', flush=True)
-        if name.startswith('audition_female_') or name.startswith('context_mary_'):
+        if name in ARJUN_CALLOUTS:
+            mood = ARJUN_CALLOUTS[name][1]
+            description = f"{speaker} speaks English with an Indian accent. He sounds {mood}, with natural conversational rhythm. The close recording is clear, with no background noise."
+        elif name.startswith('audition_female_') or name.startswith('context_mary_'):
             mood = 'startled and indignant, with urgency' if any(part in name for part in ('collision', 'assault')) else ('warm and playful, with a gentle smile' if 'flirt' in name or name.startswith('audition_') else 'warm and attentive')
             description = f'{speaker} speaks English in an expressive Indian accent, like a professional actress in a close-microphone studio. She sounds {mood}, with natural varied intonation and a conversational pace. Her voice is clear, with no background noise or reverberation.'
         elif name.startswith('context_flirt_female'):
@@ -219,6 +258,8 @@ def main():
         finally:
             if temporary is not None and temporary.exists():
                 temporary.unlink()
+        if name in ARJUN_CALLOUTS:
+            write_callout_envelope(target, audio * min(0.06 / rms, 0.89 / peak), model.config.sampling_rate)
         print(f'{name}: {speaker} -> {target}', flush=True)
 
 

@@ -50,6 +50,9 @@ var officials_reassigned := false
 var office_prompt: Node3D
 var coordinator: Node
 var configured := false
+var recovery_window: Node3D
+var recovery_window_clock := 0.0
+
 func _ready() -> void:
 	name="DevInquiry";world=get_parent();player=world.get_node("Player")
 	call_deferred("configure")
@@ -57,6 +60,7 @@ func configure() -> void:
 	station=world.find_child("DistrictPolice",true,false)
 	if station==null:push_error("Dev inquiry needs DistrictPolice");return
 	coordinator=station.get_node("ThanaStaff/ArrestCoordinator")
+	recovery_window = station.get_node_or_null("UpperFlagEntry")
 	var roster=Node3D.new();roster.name="InquiryPersonnel";station.add_child(roster)
 	for record in [["DistrictOfficer",Vector3(-9.5,-.48,-8.3)],["FirstOfficial",Vector3(-11.4,-.48,-5.8)],["SecondOfficial",Vector3(-7.7,-.48,-5.8)]]:
 		var actor=Official.new();actor.name=record[0];actor.position=record[1]
@@ -209,8 +213,36 @@ func show_line() -> void:
 	if player_expression!=null:
 		var angry: bool=dialogue=="superior" and line_index>=5
 		player_expression.apply(.0 if angry else (.85 if speaker=="Arjun" else .4),0,.8 if angry else .0)
+func _update_recovery_window(delta: float) -> void:
+	if not is_instance_valid(recovery_window) or recovery_window.opened or stage != "released":
+		return
+	var climb := player.get_node_or_null("ClimbComponent")
+	if climb == null or not climb.window.hanging or climb.window.upper_portal != recovery_window:
+		recovery_window_clock = 0.0
+		return
+	recovery_window_clock -= delta
+	if recovery_window_clock > 0.0:
+		return
+	recovery_window_clock = .25
+	var origin := recovery_window.global_position
+	var inward := -recovery_window.global_basis.x.normalized()
+	var across := Vector3.UP.cross(inward)
+	for watcher in get_tree().get_nodes_in_group("combat_actors") + officials:
+		if watcher == player or not is_instance_valid(watcher) or not watcher is Node3D:
+			continue
+		if not watcher.is_visible_in_tree() or watcher.get_meta("dead", false) or watcher.get_meta("knocked_out", false):
+			continue
+		var offset: Vector3 = watcher.global_position - origin
+		if absf(offset.y) > 1.65 or absf(offset.dot(across)) > 3.0:
+			continue
+		var depth := offset.dot(inward)
+		if depth >= .1 and depth <= 5.0:
+			return
+	recovery_window.set_open(true)
+
 func _process(delta: float) -> void:
 	if not configured:return
+	_update_recovery_window(delta)
 	update_office_assignment()
 	if not dialogue.is_empty():
 		if player.health<=0 or any_official_unavailable():cancel_dialogue();return
@@ -325,6 +357,8 @@ func refresh_objective() -> void:
 func export_state() -> Dictionary:
 	return {"stage":stage,"office_drawer_looted":drawer_looted}
 func restore_state(data: Dictionary) -> void:
+	if is_instance_valid(recovery_window): recovery_window.set_open(false)
+	recovery_window_clock = 0.0
 	drawer_looted = bool(data.get("office_drawer_looted",false))
 	drawer_open = false
 	if is_instance_valid(drawer_slide):drawer_slide.kill()

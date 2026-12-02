@@ -409,7 +409,7 @@ func _rotate_digit(name: String, axis: Vector3, angle: float) -> void:
 	skeleton.set_bone_pose_rotation(index,basis.orthonormalized().get_rotation_quaternion())
 	skeleton.force_update_all_bone_transforms()
 
-func _grasp(side: String, amount: float = 1.0) -> void:
+func _grasp(side: String, amount: float = 1.0, weapon_pose: bool = true) -> void:
 	# Flex in the actual palm plane. The thumb opposes the fingers independently.
 	for finger in ["index","middle","ring","pinky","thumb"]:
 		for joint in ["01","02","03"]:
@@ -419,7 +419,7 @@ func _grasp(side: String, amount: float = 1.0) -> void:
 	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_"+side))
 	var palm: Basis = hand.basis*palm_axes[side]
 	for finger in ["index","middle","ring","pinky"]:
-		if finger == "index" and side == "r" and selected in [Selection.PISTOL, Selection.INDIAN_PISTOL]:
+		if weapon_pose and finger == "index" and side == "r" and selected in [Selection.PISTOL, Selection.INDIAN_PISTOL]:
 			# Bring the index forward into the guard independently of the grip
 			# fingers, which wrap across the walnut handle.
 			var trigger_weight := pistol_aim_weight if pistol_aim_weight >= 0.0 else (1.0 if aiming else 0.0)
@@ -432,7 +432,7 @@ func _grasp(side: String, amount: float = 1.0) -> void:
 		_rotate_digit(finger+"_01_"+side,palm.x,base_curl*amount)
 		_rotate_digit(finger+"_02_"+side,palm.x,0.96*amount)
 		_rotate_digit(finger+"_03_"+side,palm.x,0.58*amount)
-	var pistol_thumb: bool = side == "r" and selected in [Selection.PISTOL, Selection.INDIAN_PISTOL]
+	var pistol_thumb: bool = weapon_pose and side == "r" and selected in [Selection.PISTOL, Selection.INDIAN_PISTOL]
 	_rotate_digit("thumb_01_"+side,palm.y,(-0.9 if pistol_thumb else (-0.55 if side=="r" else 0.55))*amount)
 	if pistol_thumb: _rotate_digit("thumb_01_r",palm.x,-1.2*amount)
 	_rotate_digit("thumb_02_"+side,palm.x,(-0.15 if pistol_thumb else 0.75)*amount)

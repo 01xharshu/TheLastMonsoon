@@ -178,7 +178,9 @@ func toggle_inventory() -> void:
 func open_inventory() -> void:
 	if get_parent().get_parent().get_parent().get_meta("detention_action", "") != "": return
 
-	WorldAudio.play_at("cloth",inventory.get_parent().global_position,-23.0)
+	var actor := inventory.get_parent()
+	if actor.has_method("cancel_held_interaction"): actor.cancel_held_interaction()
+	WorldAudio.play_at("cloth",actor.global_position,-23.0)
 	visible = true
 
 

@@ -87,6 +87,8 @@ def main():
             shutil.copy2(ROOT / 'assets/audio/dialogue' / source,
                          project / 'assets/audio/dialogue/context_arjun_choice_busy.wav')
             (project / 'choice_test_enabled').write_text('1')
+        if not args.temporary_samples:
+            (project / "production_peer_enabled").touch()
         if args.test_mary:
             (project / 'mary_test_enabled').write_text('1')
         if args.natural_timing:

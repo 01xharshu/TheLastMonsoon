@@ -55,7 +55,7 @@ func _run() -> void:
 	var homes := get_nodes_in_group("bhairavpur_home")
 	var stalls := get_nodes_in_group("bhairavpur_market_stall")
 	var gardens := get_nodes_in_group("bhairavpur_garden")
-	_check(homes.size() == Village.HOME_COUNT,"33 village homes exist")
+	_check(homes.size() == Village.HOME_COUNT,"all village homes exist")
 	_check(stalls.size() == Village.STALL_COUNT,"eight market stalls exist")
 	_check(gardens.size() == Village.GARDEN_COUNT,"twelve cultivated beds exist")
 	_check(get_nodes_in_group("bhairavpur_shade_tree").size() == 6,"six shade trees exist")

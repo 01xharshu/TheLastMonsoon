@@ -8,7 +8,17 @@ const Pot = preload("res://assets/props/polyhaven/brass_pot_01/brass_pot_01_1k.g
 const Basket = preload("res://assets/props/polyhaven/wicker_basket_01/wicker_basket_01_1k.gltf")
 const Stool = preload("res://assets/props/polyhaven/wooden_stool_01/wooden_stool_01_1k.gltf")
 const MangoTree = preload("res://environment/vegetation/mango_tree/mango_tree_01.glb")
-const HOME_COUNT := 33
+const ORIGINAL_HOME_COUNT := 33
+const HOME_COUNT := 43
+const ALLEYS := [
+	[Vector2(-336.8,190), Vector2(-336.8,230)],
+	[Vector2(-314.8,190), Vector2(-314.8,230)],
+	[Vector2(-355,255.5), Vector2(-315.25,255.5)],
+	[Vector2(-336.8,230), Vector2(-336.8,255.5)],
+	[Vector2(-314.8,230), Vector2(-314.8,251.5)],
+	[Vector2(-314.8,251.5), Vector2(-315.25,253)],
+	[Vector2(-315.25,253), Vector2(-315.25,255.5)],
+]
 const STALL_COUNT := 8
 const GARDEN_COUNT := 12
 var settlement
@@ -31,6 +41,7 @@ func build(builder) -> void:
 	house_detail.configure(builder,wall_palette)
 	household_variety.configure(builder)
 	await _build_homes()
+	_build_infill_paths()
 	_build_well()
 	await Startup.checkpoint(settlement, "Preparing Bhairavpur…")
 	_build_market()
@@ -81,6 +92,10 @@ func _build_homes() -> void:
 		sites.append({"p": Vector2(x,299), "yaw": 0.0, "size": Vector2(9.0,7.0), "quarter": "north lane"})
 	for x in [-343.0,-321.0,-299.0]:
 		sites.append({"p": Vector2(x,166), "yaw": 0.0, "size": Vector2(9.0,7.0), "quarter": "south lane"})
+	for z in [201.0,262.0]:
+		for x in [-343.0,-332.0,-321.0,-310.0,-299.0]:
+			sites.append({"p":Vector2(x,z), "yaw":PI if z<230 else 0.0,
+				"size":Vector2(7.6,6.2), "quarter":"rear lane infill"})
 	assert(sites.size() == HOME_COUNT)
 	for i in sites.size():
 		await Startup.checkpoint(settlement, "Preparing Bhairavpur’s homes…")
@@ -95,8 +110,8 @@ func _build_homes() -> void:
 			if mesh.material_override == settlement.ochre:
 				mesh.material_override = wall_palette[i % wall_palette.size()]
 		_household_detail(house, site.size, i)
-		house_detail.house(house,site.size,i)
-		household_variety.house(house,site.size,i)
+		house_detail.house(house,site.size,i,i < ORIGINAL_HOME_COUNT)
+		if i < ORIGINAL_HOME_COUNT: household_variety.house(house,site.size,i)
 		if i == 1:
 			preload("res://world/suryagarh/settlements/cultivating_household.gd").new().furnish(self, house)
 		if i == 25:
@@ -118,7 +133,7 @@ func _household_detail(house: Node3D, extent: Vector2, index: int) -> void:
 	house.add_child(decoration)
 	decoration.position = Vector3(-w*.5+.9, 0, d*.5+1.05)
 	# A physical sideyard boundary gives selected homes a readable courtyard.
-	if index >= 8 and index % 3 == 0:
+	if index >= 8 and index < ORIGINAL_HOME_COUNT and index % 3 == 0:
 		for side in [-1.0, 1.0]:
 			_piece(house, "CourtyardSide", Vector3(side*(w*.5+.4), .95, d*.5+3.4), Vector3(.28,1.9,3.7), settlement.ochre)
 			_piece(house, "CourtyardFront", Vector3(side*(w*.25+.75), .95, d*.5+5.2), Vector3(w*.5-1.1,1.9,.28), settlement.ochre)
@@ -126,6 +141,84 @@ func _household_detail(house: Node3D, extent: Vector2, index: int) -> void:
 		_piece(house, "FirewoodStack", Vector3(w*.5-.6,.18,-d*.5-.5), Vector3(1.25,.36,.55), settlement.wood)
 		for layer in 3:
 			_piece(house, "SplitWood", Vector3(w*.5-.6,.12+layer*.11,-d*.5-.51), Vector3(1.28,.06,.58), settlement.wood, false)
+
+func _build_infill_paths() -> void:
+	var paths := Node3D.new()
+	paths.name = "BhairavpurResidentialAlleys"
+	settlement.add_child(paths)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for link in ALLEYS:
+		var start: Vector2 = link[0]
+		var finish: Vector2 = link[1]
+		var tangent := (finish-start).normalized()
+		var side := Vector2(-tangent.y,tangent.x)
+		var steps := ceili(start.distance_to(finish))
+		var previous := PackedVector3Array()
+		for index in range(steps+1):
+			var center := start.lerp(finish, float(index)/steps)
+			var width := .84 + .11*sin(index*1.7)
+			var edge := PackedVector3Array()
+			for sign_value in [-1.0,1.0]:
+				var point: Vector2 = center+side*width*sign_value
+				edge.append(Vector3(point.x,settlement.layout.height(point.x,point.y)+.025,point.y))
+			if index > 0:
+				var vertices := [previous[0],previous[1],edge[0],edge[1]]
+				for corner in [0,2,1,1,2,3]:
+					surface.set_normal(Vector3.UP)
+					surface.set_uv(Vector2(corner%2,index-1 if corner<2 else index))
+					surface.add_vertex(vertices[corner])
+			previous = edge
+	var visual := MeshInstance3D.new()
+	visual.mesh = surface.commit()
+	var worn := ShaderMaterial.new()
+	worn.shader = preload("res://world/suryagarh/settlements/earth_lane.gdshader")
+	worn.set_shader_parameter("earth_texture",preload("res://assets/nature/materials/brown_mud_dry_diff_1k.jpg"))
+	worn.set_shader_parameter("earth_normal",preload("res://assets/nature/materials/brown_mud_dry_nor_gl_1k.jpg"))
+	worn.set_shader_parameter("lane_width",1.68)
+	worn.set_shader_parameter("wheel_wear",0.0)
+	visual.material_override = worn
+	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	paths.add_child(visual)
+	# Low leafy kitchen plants along rear walls, in two local batches.
+	var foliage := _crop_mesh()
+	for row in [0,1]:
+		var plants := _root("RearLanePlanting%d"%row,Vector2(-321,204.8 if row==0 else 258.2))
+		var transforms: Array[Transform3D] = []
+		for x in [-343.0,-332.0,-321.0,-310.0,-299.0]:
+			for index in 12:
+				var local_x: float = x+321.0-2.35+index%6*.91
+				var local_z := (index/6)*.54
+				var point := plants.position+Vector3(local_x,0,local_z)
+				var y: float = settlement.layout.height(point.x,point.z)-plants.position.y
+				var scale := .95+.25*sin(index*1.69+x)
+				transforms.append(Transform3D(Basis(Vector3.UP,index*1.73).scaled(Vector3.ONE*scale),Vector3(local_x,y,local_z)))
+		_batch(plants,"RearYardLeaves",foliage,crop_material,transforms)
+		plants.get_node("RearYardLeaves").cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# Small trees punctuate the yard edges away from the through paths.
+	var tree_mesh: Mesh = preload("res://world/suryagarh/tree_variety.gd").mesh_for("young")
+	var tree_sites := [Vector2(-349,207.5), Vector2(-305,255.5), Vector2(-293,256)]
+	for index in tree_sites.size():
+		var tree := _root("RearYardTree%d"%index,tree_sites[index])
+		roots.erase(tree)
+		var leaves := MeshInstance3D.new()
+		leaves.mesh = tree_mesh
+		leaves.scale = Vector3.ONE * .65
+		leaves.position.y = -tree_mesh.get_aabb().position.y * .65
+		leaves.visibility_range_end = 180.0
+		leaves.visibility_range_end_margin = 20.0
+		tree.add_child(leaves)
+		var trunk := StaticBody3D.new()
+		tree.add_child(trunk)
+		var shape := CollisionShape3D.new()
+		var cylinder := CylinderShape3D.new()
+		cylinder.radius = .18
+		cylinder.height = 1.8
+		shape.shape = cylinder
+		shape.position.y = .9
+		trunk.add_child(shape)
+
 
 func _build_well() -> void:
 	var well := _root("BhairavpurVillageWell", Vector2(-289,231))

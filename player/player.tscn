@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://b5pmgc0ssea2m"]
 
 [ext_resource type="AnimationLibrary" path="res://characters/arjun/kaykit_priority_motion.res" id="kaykit_priority"]
+[ext_resource type="AnimationLibrary" path="res://characters/arjun/kaykit_melee.res" id="kaykit_melee"]
 [ext_resource type="Script" uid="uid://dirrf6kqerjgo" path="res://player/player_controller.gd" id="1_oul6g"]
 [ext_resource type="Script" path="res://player/camera_clearance.gd" id="camera_clearance"]
 [ext_resource type="Script" uid="uid://dm3gg1ij7708d" path="res://player/equipment_visuals.gd" id="2_8t03j"]
@@ -160,6 +161,7 @@ transform = Transform3D(0, 0, -0.8, 0, 0.8, 0, 0.8, 0, 0, 0, -0.328, 0)
 [node name="CharacterVisual" type="Node3D" parent="VisualRoot" unique_id=509518366]
 script = ExtResource("3_wodsf")
 retargeted_locomotion = ExtResource("kaykit_priority")
+retargeted_melee = ExtResource("kaykit_melee")
 
 [node name="CameraPivot" type="Node3D" parent="." unique_id=2068273779]
 position = Vector3(0, 0.55, 0)

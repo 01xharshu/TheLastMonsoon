@@ -35,11 +35,42 @@ The live player now assigns `characters/arjun/kaykit_priority_motion.res`. It co
 
 Current actual-player headless checks: sprint traveled 8.52 m, low-foot drift p90/max 2/12 mm over 12 samples; visual tree passes swim pitch and movement blends. The physical leap fixture completed five routes but failed the standalone building catch. The same failure reproduced with the animation library unassigned, with identical route and flight-frame totals. A free swing still needs a reachable anchor, collision-safe swing/release and a handoff to the existing catch state. Native descent and live water/parkour visual review remain open.
 
-## Timber bar swings
+## Fighting clips — 2026-12-02
 
-A two-bar practice route is placed at the southeast edge of Bhairavpur, near world X/Z **(-257, 288)**. Approach the first crossbar from the lower-Z side, facing along the route. Press **Space** to jump and catch it. Hold **W** to build swing momentum, press **Space** to release toward the next bar or the masonry ledge, or press **S** to drop. The existing climb controller handles the masonry catch and mantle.
+The normal player scene assigns `characters/arjun/kaykit_melee.res`. It uses the CC0 KayKit Rig Medium melee source for alternating right and left punches and the grounded right kick. The baker mirrors the right-punch source onto the left side in the Arjun rig. The AnimationTree keeps the existing gameplay durations, finger shapes and punch trajectory through the contact window. KayKit supplies the wind-up, guard and recovery motion for the punches and the main kicking motion. The collision body owns movement, and the existing fist and boot overlap checks still determine hits.
 
-The swing uses fixed timber anchors, swept capsule checks, a short momentum window after release and the existing two-arm pose solver. The focused fixture uses real jump input and the same station used in the world. It verifies the first grab, release, second grab, ledge catch and platform landing. Run `tools/characters/validate_bar_swing.gd` with Godot at fixed 60 Hz. Native preview outputs require a disposable `TLM_STORY_TEST_DIR`. Pass `-- --world` to load the actual Suryagarh scene and run the same route from the station approach. The populated-world check passed with two bars at **(-257, 7.2, 288)**, real terrain under the approach, and a completed platform landing. Native Metal also passed the populated route. The inspected approach, grip and platform views show the props beside a dirt path and clear landing geometry. Maximum sampled palm gap was 55 mm. Finger closure remains a visual refinement.
+Holding aim with weapons stowed blends into a two-handed guard based on KayKit’s held block. Releasing aim ends damage mitigation immediately while the pose blends out. The guard uses a partial clip blend to retain the existing forearm coverage.
+
+The talwar uses KayKit’s one-handed horizontal slice for the counter-arm and upper-body motion. Arjun’s existing sword solve controls the weapon arm and grip, and the actual swept blade still determines contact.
+
+The utility knife uses KayKit’s one-handed stab for the free arm and for the wind-up and recovery. The right wrist, shoulder and spine retain the existing blade trajectory through the damage window.
+
+The source GLB, mapping and license are under `WorkingAssets/Arjun/animation_sources/`. Rebuild from the project root:
+
+```sh
+godot --headless --path . --script res://tools/characters/bake_arjun_locomotion.gd -- \
+  "$PWD/WorkingAssets/Arjun/animation_sources/Rig_Medium_CombatMelee.glb" \
+  "$PWD/WorkingAssets/Arjun/animation_sources/kaykit_arjun_melee_map.json" \
+  res://characters/arjun/kaykit_melee.res
+```
+
+Run `tools/characters/validate_combat_rescue.gd` at fixed 60 Hz to verify both fists and the grounded kick against a physical receiver, an out-of-range miss, in-range and out-of-range knife and sword sweeps, and the existing grapple branch. Air kicks and opponent actions use their existing motions.
+
+The populated regression in `tools/world/validate_populated_melee.gd` loads Suryagarh and uses the authored Thana Burkundaz. The knife pass exercises live law response. The talwar pass holds the opponent at a measured range in the fixture to check blade contact and recovery independently of the officer’s pursuit. Run with `-- --live` to retain pursuit and test Arjun’s retreat, the officer’s counterattack, and Arjun’s talwar recovery in a moving encounter.
+
+## Upper Thana flagpole route
+
+The flagpole projects from the Thana’s upper east wall between two upstairs bays. Its grip is at world **(340.26, 17.99, 122)**. There is no new exterior platform, step or ground-to-pole path. The separate original ground escape window remains part of its existing route.
+
+1. Start inside the upper floor at the open departure window. Face out and press **Space** to lower onto the outside sill.
+2. Press **Space** again to leap sideways to the pole. Release with **Space** as the swing travels toward the next window.
+3. Arjun catches below the destination sill and waits outside. Forward input with the shutter closed has no effect. Opening the shutter also does not move him.
+4. After the shutter opens, press **W / Up** to lift through the opening. Press **S** while hanging to drop.
+
+The destination defaults closed. During Dev’s inquiry recovery after release, the story opens this shutter when Arjun is hanging at it and no active observer is in the nearby interior. A new forward press is still required. Restoring inquiry progress closes the shutter so the story rechecks the room when Arjun returns. The fixture verifies the prerequisite stage, an occupied room, a clear room and a deliberate entry. Entry checks the opening and the interior floor with swept collision. The below-sill stance reduces exposure from inside without overriding NPC visibility.
+
+Validate with Godot fixed 60 Hz and `--script res://tools/characters/validate_bar_swing.gd -- --world`. The ordinary isolated swing regression remains available without `--world`.
+
 
 ## Rest branch update — 2026-10-07
 

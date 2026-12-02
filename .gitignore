@@ -125,3 +125,5 @@ logs/
 !/WorkingAssets/**/references/*.png.import
 !/WorkingAssets/**/source/*.png
 !/WorkingAssets/**/source/*.png.import
+WorkingAssets/Arjun/animation_sources/Rig_Medium_CombatMelee.glb
+WorkingAssets/Arjun/animation_sources/Rig_Medium_CombatMelee.glb

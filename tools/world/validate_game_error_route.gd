@@ -36,6 +36,32 @@ func compare_bag_contact(actor: Node3D, label: String) -> void:
 	candidate.sort()
 	print("CONTACT INIT LIVE WIDTH COST ",JSON.stringify({"label":label,"samples":bag.contact_points.size(),"bones":bag.contact_bones.size(),"original_30_calls_us":original[3],"bounded_30_calls_us":candidate[3],"original_max_30_calls_us":original.back(),"bounded_max_30_calls_us":candidate.back(),"exact_parity":not failed,"scope":"same native scene/pose alternating contact queries; excluded from walking frame sample"}))
 
+func check_village_alleys(world: Node3D) -> void:
+	var Village = load("res://world/suryagarh/settlements/bhairavpur_village.gd")
+	check(get_nodes_in_group("bhairavpur_home").size() == Village.HOME_COUNT, "Village home count")
+	var query := PhysicsShapeQueryParameters3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.height = 1.65
+	capsule.radius = .42
+	query.shape = capsule
+	query.collision_mask = 1
+	var space := world.get_world_3d().direct_space_state
+	var blocked: Array[String] = []
+	var samples := 0
+	for link in Village.ALLEYS:
+		var from: Vector2 = link[0]
+		var to: Vector2 = link[1]
+		var steps := ceili(from.distance_to(to)*3.0)
+		for index in range(steps+1):
+			var point := from.lerp(to,float(index)/steps)
+			query.transform.origin = Vector3(point.x,world.layout.height(point.x,point.y)+.88,point.y)
+			for hit in space.intersect_shape(query,16):
+				if hit.collider is StaticBody3D and not hit.collider is AnimatableBody3D:
+					blocked.append("%s %s" % [point,hit.collider.get_path()])
+			samples += 1
+	print("VILLAGE ALLEYS samples=",samples," blocked=",blocked.size()," first_hits=",blocked.slice(0,30))
+	check(blocked.is_empty(),"Village alley capsule clearance")
+
 func _run() -> void:
 	var saves = root.get_node("SaveManager")
 	for argument in OS.get_cmdline_user_args():
@@ -96,8 +122,14 @@ func _run() -> void:
 		if argument.begins_with("--area="): area = argument.trim_prefix("--area=")
 	for spec in [["village",Vector2(-230,180),Vector2(-310,230)],["civil_lines",Vector2(680,285),Vector2(680,245)],["cantonment",Vector2(500,470),Vector2(500,445)],["forest",Vector2(343,-105),Vector2(360,-103)]]:
 		if not area.is_empty() and spec[0] != area: continue
+		if spec[0] == "village" and "--village-alleys" in OS.get_cmdline_user_args():
+			await physics_frame
+			check_village_alleys(world)
 		var at: Vector2 = spec[1]
 		var direction: Vector2 = spec[2]-at
+		if spec[0] == "village" and "--village-alleys" in OS.get_cmdline_user_args():
+			at = Vector2(-336.8, 199)
+			direction = Vector2(0,1)
 		var reverse_crossing: bool = live_lod != null and spec[0] == "forest" and "--reverse-lod-crossing" in OS.get_cmdline_user_args()
 		if reverse_crossing:
 			# Start beyond the observed outward crossing. Keep the same camera
@@ -164,6 +196,14 @@ func _run() -> void:
 		routes[spec[0]]={"frames_over_33_333_ms":over_budget,"movement_m":actor.global_position.distance_to(before),"frame_samples":frames.size(),"arrival_frame_max_ms":arrival_frames.back(),"frame_ms_p50":frames[frames.size()/2],"frame_ms_p95":frames[int(frames.size()*.95)],"frame_ms_p99":frames[mini(frames.size()-1,int(frames.size()*.99))],"frame_ms_max":frames.back(),"nodes":Performance.get_monitor(Performance.OBJECT_NODE_COUNT),"resources":Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),"cpu_process_ms":Performance.get_monitor(Performance.TIME_PROCESS)*1000,"cpu_physics_ms":Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000}
 		if "--compare-bag-contact" in OS.get_cmdline_user_args(): compare_bag_contact(actor,"walked_"+str(spec[0]))
 		await capture(spec[0])
+		if spec[0] == "village" and "--village-alleys" in OS.get_cmdline_user_args() and Array(OS.get_cmdline_user_args()).any(func(arg): return arg.begins_with("--review-dir=")):
+			var review_camera := Camera3D.new()
+			world.add_child(review_camera)
+			review_camera.global_position = Vector3(-325,22,184)
+			review_camera.look_at(Vector3(-322,7.6,217))
+			review_camera.make_current()
+			await capture("village_infill_overview")
+			review_camera.queue_free()
 		if reverse_crossing and lod_enabled and Array(OS.get_cmdline_user_args()).any(func(arg): return arg.begins_with("--review-dir=")):
 			# Compare the same stopped camera after the timed walk.
 			live_lod.set_process(false)

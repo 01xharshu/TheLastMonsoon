@@ -73,15 +73,23 @@ var shop_visits := 0
 var caption: Label
 var choice_label: Label
 var choices_enabled:=true
+var speech_envelopes: Dictionary = {}
+var active_envelope: Array = []
+var mouth_weight := 0.0
 var choice_pending:=false
 var choice_made:=false
 var choice_time:=0.0
+var player_expression: RefCounted
 var expression: RefCounted
 var expression_age:=0.0
 var streams:Dictionary={}
 var mary_ready:=false
 
 func _ready() -> void:
+ var motion_path := "res://assets/audio/dialogue/conversation_motion.json"
+ if FileAccess.file_exists(motion_path):
+  var baked: Variant = JSON.parse_string(FileAccess.get_file_as_string(motion_path))
+  if baked is Dictionary:speech_envelopes=baked
  name="PlayerStreetConversation"
  viewer=get_parent().get_node_or_null("Player")
  crowd=get_parent().get_node_or_null("PopulationSocial")
@@ -136,7 +144,7 @@ func blocked() -> bool:
  if not is_instance_valid(viewer) or not is_instance_valid(crowd):return true
  if is_instance_valid(saves) and int(saves.get("pending_slot"))>=0:return true
  if is_instance_valid(world_audio) and world_audio.has_method("is_opening_quiet") and world_audio.is_opening_quiet():return true
- return viewer.get_meta("opening_active",false) or viewer.get_meta("story_cinematic",false) or viewer.get_meta("document_busy",false) or viewer.get_meta("map_open",false) or viewer.get_meta("dead",false)
+ return viewer.get_meta("arjun_callout_active",false) or viewer.get_meta("opening_active",false) or viewer.get_meta("story_cinematic",false) or viewer.get_meta("document_busy",false) or viewer.get_meta("map_open",false) or viewer.get_meta("dead",false)
 
 func mounted() -> Node:
  return viewer.get_meta("mounted_vehicle") if is_instance_valid(viewer) and viewer.has_meta("mounted_vehicle") else null
@@ -163,19 +171,33 @@ func choose_response(selection:int) -> void:
   mode="flirt_busy" if mode=="flirt" else "conversation_busy"
   turn=-1;_next_turn()
 
+func update_mouth(voice: AudioStreamPlayer3D, delta: float) -> float:
+ if not voice.playing or voice.stream==null:return 0.0
+ var position := voice.get_playback_position()
+ var target := FaceExpression.speech_weight(position,voice.stream.get_length())
+ if not active_envelope.is_empty():
+  var frame := position / 0.04
+  var index := mini(int(frame), active_envelope.size()-1)
+  var following := mini(index+1, active_envelope.size()-1)
+  target=lerpf(float(active_envelope[index]),float(active_envelope[following]),fposmod(frame,1.0))*.8
+ mouth_weight=lerpf(mouth_weight,target,1.0-exp(-delta*24.0))
+ return mouth_weight
+
 func _process(delta:float) -> void:
  age+=delta
  if expression!=null and is_instance_valid(speaker):
   expression_age+=delta
   var speaking_weight:=0.0
   if resident_voice.playing and resident_voice.stream!=null:
-   speaking_weight=FaceExpression.speech_weight(resident_voice.get_playback_position(),resident_voice.stream.get_length())
+   speaking_weight=update_mouth(resident_voice,delta)
   var warmth:float=.45 if mode in ["flirt","flirt_busy","flirt_departure"] else .12
   var concern:float=.4 if mode=="assault" else 0.0
   expression.apply(concern,0.0,0.0,speaking_weight,FaceExpression.blink_weight(expression_age),warmth)
- if choice_pending:
-  choice_time+=delta
-  if choice_time>=8.0:choose_response(2)
+ if player_expression!=null:
+  var reply_weight:=0.0
+  if player_voice.playing and player_voice.stream!=null:
+   reply_weight=update_mouth(player_voice,delta)
+  player_expression.apply(.18 if mode in ["assault","collision"] else 0.0,0.0,0.0,reply_weight,FaceExpression.blink_weight(expression_age,1.3),.16)
  if passing_voice.playing:
   var passing_actor:Node3D=passing_person.get_ref() if passing_person!=null else null
   if blocked() or not is_instance_valid(passing_actor) or passing_actor.get_meta("dead",false) or passing_actor.get_meta("knocked_out",false) or passing_actor.get_meta("civilian_reacting",false) or viewer.global_position.distance_squared_to(passing_actor.global_position)>196.0:
@@ -221,6 +243,10 @@ func _process(delta:float) -> void:
    leaving=true
    if turn<2:
     player_voice.stop();resident_voice.stop();turn=1;_next_turn()
+  # Check interruption and distance before an expired prompt can start speech.
+  if choice_pending:
+   choice_time+=delta
+   if choice_time>=8.0:choose_response(2)
   if resident_voice.playing:resident_voice.global_position=speaker.global_position+Vector3.UP*1.35
   if player_voice.playing:player_voice.global_position=viewer.global_position+Vector3.UP*1.35
   return
@@ -561,6 +587,10 @@ func _next_turn() -> void:
  if not is_instance_valid(speaker):finish();return
  if expression==null:
   expression=FaceExpression.new();expression.configure(speaker);expression_age=0.0
+ if player_expression==null:
+  var visual:=viewer.get_node_or_null("VisualRoot/CharacterVisual") as Node3D
+  if visual!=null:
+   player_expression=FaceExpression.new();player_expression.configure(visual)
  speaker.set_meta("speaking",false)
  turn+=1
  if turn==1 and choices_enabled and mode in ["conversation","flirt"] and not choice_made:
@@ -600,11 +630,14 @@ func _next_turn() -> void:
  var player_turn:bool=turn==0 if mode in ["flirt_busy","conversation_busy"] else turn%2==1
  var voice:=player_voice if player_turn else resident_voice
  var person:=viewer if player_turn else speaker
+ active_envelope=speech_envelopes.get(stream.resource_path.get_file().get_basename(),[])
+ mouth_weight=0.0
  voice.global_position=person.global_position+Vector3.UP*1.35;voice.stream=stream;voice.volume_db=-8;voice.play()
  if not player_turn:speaker.set_meta("speaking",true)
  caption.text=("Arjun: " if player_turn else "Officer: " if voice_prefix=="police" else "Merchant: " if voice_prefix=="shop" else "Resident: ")+text;caption.show()
 
 func finish() -> void:
+ if player_expression!=null:player_expression.restore();player_expression=null
  if expression!=null:expression.restore();expression=null
  player_voice.stop();resident_voice.stop();caption.hide()
  choice_pending=false;choice_made=false;choice_label.hide()
@@ -615,4 +648,5 @@ func finish() -> void:
  speaker=null;journey=null;turn=-1;mode="";leaving=false;conversation_has_closing=false;still=0.0
 
 func _exit_tree() -> void:
+ if player_expression!=null:player_expression.restore();player_expression=null
  if expression!=null:expression.restore();expression=null

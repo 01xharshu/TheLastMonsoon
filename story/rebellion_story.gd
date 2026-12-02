@@ -390,6 +390,7 @@ func reset_raid() -> void:
  for bundle in sites.bundles:bundle.show()
 func begin_cinematic(id: String) -> bool:
  if active:return false
+ if player.has_method("cancel_held_interaction"):player.cancel_held_interaction()
  var domains: Array[StringName]=[&"move",&"attack",&"interact",&"board"]
  cinematic_lease=action_service.acquire(self,domains)
  if cinematic_lease<0:return false

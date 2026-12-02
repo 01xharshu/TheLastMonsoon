@@ -22,8 +22,9 @@ func interact(actor: CharacterBody3D) -> void:
 
 func collect(actor: CharacterBody3D, equip:=false) -> void:
 	if taken or actor.global_position.distance_to(global_position)>3.0: return
+	if actor.get_meta("climbing",false) or (actor.has_meta("mounted_vehicle") and actor.get_meta("mounted_vehicle")!=null): return
 	var already_owned: bool = actor.inventory.has_item(item_id)
-	if not actor.inventory.add_item(item_id,count): return
+	if (not is_weapon() or not already_owned) and not actor.inventory.add_item(item_id,count): return
 	if not already_owned and item_id in ["pistol","indian_pistol"]:
 		preload("res://player/ammunition_loadout.gd").grant_for_weapon(actor, item_id)
 	if equip and is_weapon():

@@ -32,35 +32,55 @@ func run() -> void:
 	check(uncle.state=="talking" and uncle.advice_blend>.9,"uncle speaks with animation-tree gesture")
 	var conversation: Node=house.get_node("ChachaAdvice")
 	check(conversation.line==0 and "brother Dev" in conversation.subtitle.text,"meeting begins with news of Dev")
-	conversation._process(float(conversation.LINES[0].seconds))
+	conversation._process(conversation.line_duration)
 	check(conversation.current_speaker=="Arjun" and "Still no word" in conversation.subtitle.text,"Arjun answers before weapon advice")
 	for frame in 30:uncle._process(1.0/60.0)
 	check(uncle.advice_blend<.01,"Chacha listens during Arjun reply")
-	conversation._process(float(conversation.LINES[1].seconds))
+	conversation._process(conversation.line_duration)
 	check(conversation.current_speaker=="Chacha" and "careful" in conversation.subtitle.text,"concern precedes warning")
-	conversation._process(float(conversation.LINES[2].seconds))
+	conversation._process(conversation.line_duration)
 	check("bare hands" in conversation.subtitle.text,"armed-men warning follows Dev exchange")
-	conversation._process(float(conversation.LINES[3].seconds))
+	conversation._process(conversation.line_duration)
 	check("inner room" in conversation.subtitle.text,"weapons offered after warning")
-	conversation._process(float(conversation.LINES[4].seconds))
-	check("smoke pouches" in conversation.subtitle.text,"escape and repeat stock instructions follow")
-	conversation._process(float(conversation.LINES[5].seconds))
+	conversation._process(conversation.line_duration)
+	check("smoke pouches" in conversation.subtitle.text,"escape and equip instructions follow")
+	conversation._process(conversation.line_duration)
 	check(not conversation.speaking and not conversation.subtitle.visible,"meeting ends cleanly")
 	for frame in 600:
 		uncle._process(1.0/60.0);await physics_frame
 	check(uncle.state=="settled" and absf(uncle.position.y-.2)<.01,"uncle returns to indoor floor")
+	var review := OS.get_environment("TLM_CHACHA_REVIEW_DIR")
+	var shelf_camera: Camera3D
+	if not review.is_empty() and DisplayServer.get_name() != "headless":
+		shelf_camera = Camera3D.new()
+		world.add_child(shelf_camera)
+		shelf_camera.global_position = house.to_global(Vector3(0,2,-.1))
+		shelf_camera.look_at(house.to_global(Vector3(.4,1.25,-4.4)))
+		var light := OmniLight3D.new()
+		shelf_camera.add_child(light)
+		light.omni_range = 8.0
+		light.light_energy = 2.0
+		shelf_camera.make_current()
+		player.hide()
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(review.path_join("stocked.png")) == OK,"capture stocked shelf")
 	player.set_physics_process(true)
 	var kit: Node=player.get_node_or_null("ChachaKit");check(kit!=null,"player kit integrated")
 	for id in ["talwar","utility_knife","spear","smoke_bomb"]:
 		var rack: Node3D=house.get_node(id.capitalize()+"Rack")
 		player.global_position=rack.global_position+Vector3(0,0,1)
-		for repeat in 2:
-			rack.interact(player)
-			if id!="smoke_bomb":player.get_node("UI").get_children().back().confirm(true)
-			await process_frame
+		rack.interact(player)
+		if id!="smoke_bomb":player.get_node("UI").get_children().back().confirm(id!="utility_knife")
+		await process_frame
+		rack.collect(player)
 		check(player.inventory.has_item(id),id+" collected")
 		check(int(player.inventory.items[id])==(3 if id=="smoke_bomb" else 1),id+" duplicate-free repeat")
-		check(is_instance_valid(rack),id+" remains available")
+		check(not rack.visible and rack.collision_layer==0 and not rack.interaction_available(),id+" removed from world")
+	if is_instance_valid(shelf_camera):
+		await RenderingServer.frame_post_draw
+		check(root.get_texture().get_image().save_png(review.path_join("collected.png")) == OK,"capture cleared shelf")
+		shelf_camera.queue_free()
+		player.show()
 	kit.equip("spear");check(kit.active and kit.spear.visible,"spear equipped")
 	kit.equip("talwar");check(not kit.active and not kit.spear.visible,"spear removed on switching")
 	check(player.get_node("VisualRoot/CharacterVisual").equipment.selected==0,"sword selected")
@@ -95,12 +115,16 @@ func run() -> void:
 	if not temporary.is_empty():
 		manager.save_root=temporary
 		house.set_meta("advice_given",true)
+		player.inventory.remove_item("smoke_bomb",2)
 		check(manager.save_game(world,1),"isolated save")
 		player.inventory.items.clear();kit.active=false
+		for rack in get_nodes_in_group("family_weapon_racks"): rack.set_taken(false)
 		manager.pending_slot=1;manager.apply_pending(world)
+		for rack in get_nodes_in_group("family_weapon_racks"):
+			check(rack.taken and not rack.interaction_available(),rack.item_id+" removed after restore")
 		check(kit.active and player.inventory.has_item("spear"),"save restores selected spear")
 		check(player.inventory.has_item("talwar") and player.inventory.has_item("utility_knife"),"save restores family blades")
-		check(int(player.inventory.items.get("smoke_bomb",0))==2,"save restores smoke count")
+		check(not player.inventory.has_item("smoke_bomb"),"save restores depleted smoke stock")
 		check(house.get_meta("advice_given",false),"save restores advice")
 	# Continuous capsule movement uses physics, without waypoint teleports.
 	player.set_physics_process(false);player.hide();player.global_position=Vector3.ZERO

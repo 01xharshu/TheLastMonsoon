@@ -59,11 +59,26 @@ func run() -> void:
 	check(enemy_vitality.receive_hit(12,player,"punch") and enemy_vitality.health==63,"British hit reduces health")
 	var combat:=player.get_node("CombatInput")
 	player.get_node("VisualRoot").global_rotation.y=0
-	player.set_meta("combat_blocking",true)
+	player.set_physics_process(true)
+	visual.equipment.stowed = true
+	Input.action_press("aim")
+	combat._process(0.0)
+	check(player.get_meta("combat_blocking", false), "unarmed aim enters guard")
+	check(visual.retargeted_melee != null and visual.retargeted_melee.has_animation("block"), "live player has retargeted guard")
+	visual.motion_tree.set_melee(8, 0.5, 1.0 / 60.0)
+	var guard_weight: float = visual.motion_tree.get("parameters/melee/blend_amount")
+	check(guard_weight > 0.0 and guard_weight < 1.0, "guard blends in on the first frame")
 	var old_health: float=player.health
 	player.receive_combat_hit(10,british)
 	check(is_equal_approx(player.health,old_health-2),"frontal guard absorbs 80 percent of melee damage")
-	player.set_meta("combat_blocking",false)
+	Input.action_release("aim")
+	combat._process(0.0)
+	check(not player.get_meta("combat_blocking", false), "releasing aim immediately releases damage mitigation")
+	visual.motion_tree.set_melee(8, 0.5)
+	visual.motion_tree.set_melee(0, -1.0, 1.0 / 60.0)
+	check(visual.motion_tree.get("parameters/melee/blend_amount") > 0.0, "guard retains a short visual release")
+	visual.motion_tree.set_melee(0, -1.0)
+	player.set_physics_process(false)
 	# A stationary player hit from behind turns to face the attacker, but
 	# moving input remains authoritative over the recovery turn.
 	player.get_node("VisualRoot").global_rotation.y=PI
@@ -122,41 +137,67 @@ func run() -> void:
 	player.set_process_input(false);player.set_process_unhandled_input(false)
 	player.get_node("CameraPivot").rotation=Vector3(0,PI,0)
 	aim.rotation=Vector3.ZERO
+	await _physics_ticks(8)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	enemy_vitality.health=75
 	combat.punch()
+	check(combat.punch_time >= 0.0, "unarmed punch starts after arena setup")
 	await _physics_ticks(30)
 	print("PUNCH CONTACT POINT ",combat.last_melee_contact," health ",enemy_vitality.health)
 	check(enemy_vitality.health==63,"native punch fist contacts actual enemy receiver once")
+	await _physics_ticks(36)
+	var before_kick: float = enemy_vitality.health
 	combat.kick()
+	check(combat.kick_time >= 0.0 and not combat.air_kick, "grounded library kick starts")
 	await _physics_ticks(40)
 	print("KICK CONTACT POINT ",combat.last_melee_contact," health ",enemy_vitality.health)
-	check(enemy_vitality.health==43,"native kick boot contacts actual enemy receiver once")
+	check(enemy_vitality.health==before_kick-20.0,"native kick boot contacts actual enemy receiver once")
+	await _physics_ticks(36)
+	var before_other_fist: float = enemy_vitality.health
 	combat.punch()
 	await _physics_ticks(30)
-	check(enemy_vitality.health==31,"opposite fist contacts enemy once")
+	check(enemy_vitality.health==before_other_fist-12.0,"opposite fist contacts enemy once")
 	british.position.z=2.2
 	await _physics_ticks(3)
+	var before_whiff: float = enemy_vitality.health
 	combat.punch()
 	await _physics_ticks(30)
-	check(enemy_vitality.health==31,"punch misses enemy beyond visible reach")
+	check(enemy_vitality.health==before_whiff,"punch misses enemy beyond visible reach")
 	british.position.z=1
 	await _physics_ticks(3)
 	player.inventory.add_item("utility_knife",1)
 	visual.equipment.selected=4;visual.equipment.stowed=false;visual.equipment._refresh()
 	enemy_vitality.health=75
 	var knife:=player.get_node("KnifeStrike")
+	check(visual.retargeted_melee.has_animation("knife"), "live player has retargeted knife stab")
 	check(knife.strike(),"native knife action starts")
 	for tick in 38:
 		await physics_frame
 		if tick==14:print("KNIFE EXTENSION ",visual.equipment.knife_blade_segment())
 	print("KNIFE CONTACT health ",enemy_vitality.health," blade ",visual.equipment.knife_blade_segment())
 	check(enemy_vitality.health==57,"visible knife blade contacts enemy once")
+	british.position.z = 2.5
+	await _physics_ticks(6)
+	var health_before_knife_miss: float = enemy_vitality.health
+	check(knife.strike(), "out-of-reach knife attack starts")
+	await _physics_ticks(42)
+	check(enemy_vitality.health == health_before_knife_miss, "knife misses opponent outside its sweep")
+	british.position.z = 1.0
+	await _physics_ticks(3)
 	player.inventory.add_item("talwar",1)
 	visual.equipment.selected=0;visual.equipment._refresh()
 	enemy_vitality.health=75
-	check(player.get_node("TalwarSlash").strike(),"native sword action starts")
+	var sword := player.get_node("TalwarSlash")
+	check(visual.retargeted_melee.has_animation("sword"), "live player has retargeted talwar slice")
+	check(sword.strike(),"native sword action starts")
 	await _physics_ticks(48)
 	check(enemy_vitality.health==30,"sword damages actor once across multiple colliders")
+	british.position.z = 2.5
+	await _physics_ticks(4)
+	check(sword.strike(), "out-of-reach talwar swing starts")
+	await _physics_ticks(48)
+	check(enemy_vitality.health == 30, "talwar blade misses opponent outside its sweep")
+	british.position.z = 1.0
 	visual.equipment.stowed=true;visual.equipment._refresh()
 	# Restore normal physics for the public rear-grapple availability contract.
 	player.set_physics_process(true)

@@ -310,6 +310,29 @@ func run() -> void:
   manager.resident_voice.emit_signal("finished");player.global_position=Vector3(10,0,0);manager._process(.1)
   check(not manager.choice_pending and not manager.choice_label.visible and manager.mode=="flirt_departure","walking away dismisses choices and starts goodbye")
   manager.finish();player.global_position=Vector3.ZERO;person.remove_meta("adult_character")
+ if FileAccess.file_exists("res://production_peer_enabled"):
+  manager.finish();manager.end_passing();manager.peer_voice.stop();manager.mary_ready=false
+  manager.streams.clear()
+  player.global_position=Vector3.ZERO
+  person.global_position=Vector3(2,0,0);other.global_position=Vector3(3,0,0)
+  person.movement_profile=&"female";other.movement_profile=&"female"
+  person.set_meta("population_index",0);other.set_meta("population_index",1)
+  for reverse in [false,true]:
+   var first:Node=other_journey if reverse else journey
+   var second:Node=journey if reverse else other_journey
+   first.social_partner=second;second.social_partner=first
+   first.social_speaker=true;second.social_speaker=false
+   first.personal_seed=1;second.personal_seed=0
+   first.social_voice_sent=false;second.social_voice_sent=false
+   var first_profile:String=manager.resident_profile(first.actor)
+   var second_profile:String=manager.resident_profile(second.actor)
+   check(manager.try_peer_speech(first)==1,"female peer variant one starts")
+   check(manager.peer_voice.stream.resource_path.ends_with("context_peer_"+first_profile+"_1_question.wav"),"correct female question plays")
+   first.social_voice_sent=true
+   manager.peer_voice.stop()
+   check(manager.try_peer_speech(second)==1,"female peer answer starts")
+   check(manager.peer_voice.stream.resource_path.ends_with("context_peer_"+second_profile+"_1_answer.wav"),"correct female answer plays")
+   manager.peer_voice.stop()
  print("PLAYER STREET CONVERSATION ","PASS" if failures.is_empty() else "FAIL"," ",failures)
  world.queue_free();await process_frame
  quit(0 if failures.is_empty() else 1)

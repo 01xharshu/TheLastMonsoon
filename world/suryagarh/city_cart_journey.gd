@@ -14,6 +14,7 @@ var passing_target := Vector2.INF
 var stalled_age := 0.0
 var passing_retry := 0.0
 var retreat_remaining := 0.0
+var recovery_sign := 1.0 # positive backs up, negative advances along current heading
 var crossing_yield := false
 
 func _ready() -> void:
@@ -150,17 +151,17 @@ func plan_pass() -> void:
  # A cart pinned beside a person or boundary cannot safely pivot. Back away
  # using the same supported body clearance before attempting another pass.
  passing_target=Vector2.INF
- retreat_remaining=2.5
+ retreat_remaining=2.5;recovery_sign=1.0
 
 func retreat(delta:float) -> void:
  # Vector3 world coordinates cannot represent the final micrometres of a
  # reverse leg hundreds of metres from origin. Finish without a phantom step.
  if retreat_remaining<=.005:
-  retreat_remaining=0;stalled_age=0;passing_retry=0
+  retreat_remaining=0;stalled_age=0;passing_retry=0;recovery_sign=1.0
   cart.boarding.speed=0;cart.set_forward_motion(0,delta)
   return
  var before:=cart.global_position
- var next:Vector3=before+cart.global_basis.z*minf(.65*delta,retreat_remaining)
+ var next:Vector3=before+cart.global_basis.z*recovery_sign*minf(.65*delta,retreat_remaining)
  var space:=cart.get_world_3d().direct_space_state
  var ray:=PhysicsRayQueryParameters3D.create(next+Vector3.UP*2,next-Vector3.UP*3,ground_collision_mask,cart.boarding._vehicle_exclusions())
  var support:=space.intersect_ray(ray)
@@ -182,10 +183,18 @@ func retreat(delta:float) -> void:
   distance_travelled+=travelled;retreat_remaining=maxf(0,retreat_remaining-travelled)
   if retreat_remaining<=.005:retreat_remaining=0
   cart.boarding.collision_body.force_update_transform()
-  cart.boarding.speed=-.65;cart.set_forward_motion(-.65,delta)
+  cart.boarding.speed=-.65*recovery_sign;cart.set_forward_motion(cart.boarding.speed,delta)
+  blocked_reason="forward clearance recovery" if recovery_sign<0 else "reverse clearance recovery"
  else:
+  if recovery_sign>0:
+   # A partly completed turn can point its rear toward the same wall.
+   # Try a short forward leg; recursive fallback is bounded to one attempt
+   # and uses the identical support, occupancy and swept-shape checks.
+   recovery_sign=-1.0;retreat_remaining=2.5
+   retreat(delta)
+   return
   retreat_remaining=0;cart.boarding.speed=0;cart.set_forward_motion(0,delta)
- if retreat_remaining<=0:stalled_age=0;passing_retry=0
+ if retreat_remaining<=0:stalled_age=0;passing_retry=0;recovery_sign=1.0
 
 
 func align_road_grade() -> void:

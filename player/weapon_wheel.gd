@@ -30,6 +30,7 @@ func open() -> void:
 	selected = 6 if actor.has_node("ChachaKit") and actor.get_node("ChachaKit").active else (9 if int(equipment.selected) == 6 else int(equipment.selected))
 	previous_mouse_mode = Input.mouse_mode
 	previous_mouse_position = get_viewport().get_mouse_position()
+	actor.cancel_held_interaction()
 	actor.set_meta("weapon_wheel_open", true)
 	previous_hud_visible = actor.get_node("UI/HUDRoot").visible
 	actor.get_node("UI/HUDRoot").hide()
@@ -159,6 +160,9 @@ func _draw() -> void:
 	var outer := minf(242.0, size.y * 0.35)
 	var inner := 97.0
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.015,0.019,0.015,0.66))
+	draw_circle(centre+Vector2(0,5),outer+7,Color(.009,.013,.009,.55),true,-1,true)
+	draw_circle(centre,outer+6,Color(.047,.051,.037),true,-1,true)
+	draw_arc(centre,outer+5,0,TAU,128,Color(BRASS,.76),1,true)
 	_text("ARJUN’S ARMAMENT",centre+Vector2(0,-outer-46),30,IVORY,true)
 	for slot in LABELS.size():
 		var angle := -PI/2 + slot*TAU/LABELS.size()
@@ -171,16 +175,23 @@ func _draw() -> void:
 			polygon.append(centre+Vector2.from_angle(a)*inner)
 		draw_colored_polygon(polygon,Color(0.23,0.19,0.115,0.98) if slot==selected else Color(0.047,0.059,0.047,0.97))
 		polygon.append(polygon[0])
-		draw_polyline(polygon,IVORY if slot==selected else BRASS,2 if slot==selected else 1,true)
-		var point := centre + Vector2.from_angle(angle)*(inner+outer)*.5
-		_icon(slot,point-Vector2(0,9),IVORY if slot==selected else Color(0.64,0.65,0.57))
-		var available: bool = slot == STOW_INDEX or owns_slot(slot)
-		_text(LABELS[slot],point+Vector2(0,40),18,IVORY if available else BRASS,true)
-		if not available: _text("FIND IN STORES",point+Vector2(0,59),11,BRASS)
-	draw_circle(centre,inner-4,Color(0.027,0.038,0.030,0.98))
-	_text(LABELS[selected],centre+Vector2(0,-6),19,IVORY,true)
-	_text("RELEASE TO SELECT",centre+Vector2(0,17),10,BRASS)
-	_text(DESCRIPTIONS[selected] if selected == STOW_INDEX or owns_slot(selected) else "Find this weapon in a guarded store",centre+Vector2(0,outer+32),17)
+		draw_polyline(polygon,IVORY if slot==selected else Color(BRASS,.65),2 if slot==selected else 1,true)
+		var half_angle := PI/LABELS.size()-.035
+		var highlight := Color(.91,.74,.45,.92) if slot==selected else Color(.67,.51,.29,.24)
+		draw_arc(centre,outer-5,angle-half_angle,angle+half_angle,24,highlight,2,true)
+		if owns_slot(slot):
+			var point := centre + Vector2.from_angle(angle)*(inner+outer)*.5
+			_icon(slot,point-Vector2(0,9),IVORY if slot==selected else Color(0.64,0.65,0.57))
+			_text(LABELS[slot],point+Vector2(0,40),18,IVORY,true)
+	draw_circle(centre,inner-3,Color(.008,.012,.009),true,-1,true)
+	draw_circle(centre,inner-8,Color(.039,.049,.037),true,-1,true)
+	draw_arc(centre,inner-8,0,TAU,80,Color(BRASS,.62),1,true)
+	if owns_slot(selected):
+		_text(LABELS[selected],centre+Vector2(0,-6),19,IVORY,true)
+		_text("RELEASE TO SELECT",centre+Vector2(0,17),10,BRASS)
+		_text(DESCRIPTIONS[selected],centre+Vector2(0,outer+32),17)
+	else:
+		_text("Empty slot",centre+Vector2(0,4),19,IVORY,true)
 	_text("Hold ~   ·   Move pointer or use arrow keys   ·   Esc cancels",centre+Vector2(0,outer+62),14)
 	if actor.is_swimming:
 		_text("Swimming — weapons stay stowed",centre+Vector2(0,outer+86),14,BRASS)

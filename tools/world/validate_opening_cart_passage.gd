@@ -14,6 +14,17 @@ func quiet_unrelated(node: Node, retained: Array[Node]) -> void:
 	node.set_process(false)
 	node.set_physics_process(false)
 	for child in node.get_children(): quiet_unrelated(child,retained)
+func observe_gathering(passage, heard: Dictionary) -> void:
+	var voice: AudioStreamPlayer3D = passage.gathering_voice
+	var turn: int = passage.gathering_turn
+	if voice == null or not voice.playing or heard.has(turn): return
+	var line: Array = passage.GATHERING_LINES[turn - 1]
+	var expected := ("%s\n%s" % line).sha256_text() + ".wav"
+	check(voice.stream.resource_path.get_file() == expected,"Fireside turn plays its authored recording")
+	check(voice.global_position.is_equal_approx(passage.people[turn - 1].actor.global_position + Vector3.UP * 1.4),"Fireside recording originates at its speaker")
+	check(passage.opening.subtitle.text == "%s: %s" % line,"Fireside caption matches its recording")
+	check(passage.gathering_caption_until < passage.DURATION,"Fireside speech fits before the room transition")
+	heard[turn] = true
 func run() -> void:
 	root.size = Vector2i(1280,720)
 	root.content_scale_size = Vector2i(1280,720)
@@ -53,6 +64,7 @@ func run() -> void:
 	check(passage.people.size() >= 2,"Existing people are staged before reveal")
 	var fixed_camera := Vector3.INF
 	var photographed: Dictionary = {}
+	var heard: Dictionary = {}
 	var gathering: Node = world.find_child("FireGatheringResidents",true,false)
 	check(gathering != null,"Existing night gathering is integrated")
 	if DisplayServer.get_name() == "headless":
@@ -60,6 +72,7 @@ func run() -> void:
 		wheel_motion.reset()
 		for frame in range(1,230):
 			opening._process(.1)
+			observe_gathering(passage,heard)
 			# This synthetic loop does not yield to the wheel node’s process callback.
 			wheel_motion.update_roll(.1)
 			wheel_travel += absf(angle_difference(wheel_rotation,cart.wheels[0].rotation.x))
@@ -80,6 +93,7 @@ func run() -> void:
 			last = now
 			opening._process(delta)
 			if passage.active:
+				observe_gathering(passage,heard)
 				wheel_travel += absf(angle_difference(wheel_rotation,cart.wheels[0].rotation.x))
 				wheel_rotation = cart.wheels[0].rotation.x
 				check(cart.global_position.z >= previous.z,"Native cart advances through fades")
@@ -99,10 +113,11 @@ func run() -> void:
 			await process_frame
 			if now-start > 90000: check(false,"Cart passage timeout"); break
 	check(wheel_travel>1.0,"Wheels rotate during journey")
+	check(heard.size() == 2,"Both fireside residents speak before the room")
 	if passage.active: opening._process(.2)
 	check(opening.state == "night","Cart fades into room")
 	check(cart.global_transform.is_equal_approx(saved_transform),"Borrowed cart restores gameplay placement")
-	check(not passage.active and passage.gathering_sound == null,"Transient passage/audio cleaned")
+	check(not passage.active and passage.gathering_sound == null and passage.gathering_voice == null,"Transient passage/audio cleaned")
 	check(not cart.has_meta("opening_cart_passage") and not passage.passenger_service.caption.visible,"Arrival dialogue cancels after the cut")
 	opening._process(.7)
 	check(opening.elapsed < 1.0,"Diya timeline starts fresh after cart passage")
