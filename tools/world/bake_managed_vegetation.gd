@@ -43,6 +43,11 @@ func run() -> void:
   quit(1)
   return
  if DisplayServer.get_name()=="headless": push_error("Native renderer required for vegetation buffers"); extra.free(); quit(1); return
+ if policy.layout==null:
+  push_error("Vegetation placement layout did not initialize")
+  extra.free()
+  quit(1)
+  return
  world=load("res://world/suryagarh/generated/landscape.scn").instantiate(); root.add_child(world)
  var old:=world.get_node_or_null("ManagedVegetation")
  if old: old.free()
@@ -62,6 +67,13 @@ func run() -> void:
   for i in node.multimesh.instance_count:
    var p3: Vector3=node.to_global(node.multimesh.get_instance_transform(i).origin)
    reserve(Vector2(p3.x,p3.z))
+ if grass_before==0:
+  push_error("Landscape has no baked Grass_* instances. Candidate was not saved.")
+  extra.free()
+  world.queue_free()
+  await process_frame
+  quit(1)
+  return
  extra.name="ManagedVegetation"; attach(extra,world)
  var source: Node3D=load("res://assets/nature/models/island_tree_02.glb").instantiate()
  var tree_mesh: Mesh=source.find_children("*","MeshInstance3D",true,false)[0].mesh
@@ -98,6 +110,14 @@ func run() -> void:
    set_batch(node,groups[cell],parts[part]); node.visibility_range_end=1100; node.visibility_range_end_margin=50
    node.set_meta("tree_species","broad crown" if cell.z==1 else "irregular broadleaf")
    attach(node,extra)
+ if added==0:
+  push_error("No new trees found. Candidate was not saved.")
+  source.free()
+  mango.free()
+  world.queue_free()
+  await process_frame
+  quit(1)
+  return
  var packed:=PackedScene.new(); assert(packed.pack(world)==OK)
  var save_error := ResourceSaver.save(packed,output)
  if save_error!=OK: push_error("Vegetation scene save failed: "+error_string(save_error))
