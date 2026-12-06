@@ -1,12 +1,12 @@
 extends Node3D
 const ClimbTree=preload("res://world/suryagarh/vegetation/climbable_tree.gd")
 const Policy=preload("res://world/suryagarh/vegetation/placement_policy.gd")
-const Layout=preload("res://world/suryagarh/landscape_layout.gd")
 func _ready() -> void:
- var layout:=Layout.new()
+ var policy:=Policy.new()
  for i in Policy.CLIMB_TREE_SITES.size():
   var p: Vector2=Policy.CLIMB_TREE_SITES[i]
-  var tree:=ClimbTree.new(); tree.species="banyan" if i!=1 else "peepal"; tree.name="ClimbableForkTree%d"%i; tree.position=Vector3(p.x,layout.height(p.x,p.y),p.y); add_child(tree)
+  if policy.tree_habitat(p).is_empty(): continue
+  var tree:=ClimbTree.new(); tree.species="banyan" if i!=1 else "peepal"; tree.name="ClimbableForkTree%d"%i; tree.position=Vector3(p.x,policy.layout.height(p.x,p.y),p.y); add_child(tree)
  await get_tree().physics_frame
  for tree in get_children():
   var ray:=PhysicsRayQueryParameters3D.create(tree.global_position+Vector3.UP*10,tree.global_position-Vector3.UP*15)
