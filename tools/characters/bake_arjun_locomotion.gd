@@ -32,7 +32,7 @@ func bake() -> void:
 	var target_path := target_player.get_node(target_player.root_node).get_path_to(target_rig)
 	var library := AnimationLibrary.new()
 	for name in config.clips:
-		if name not in ["walk", "run", "jump_rise", "jump_fall", "swim_idle", "swim_forward", "climb_leap", "climb_catch", "climb_hang", "punch", "punch_left", "kick", "block", "sword", "knife"] or not source_player.has_animation(config.clips[name]):
+		if name not in ["walk", "run", "jump_rise", "jump_fall", "swim_idle", "swim_forward", "climb_leap", "climb_catch", "climb_hang", "punch", "punch_left", "kick", "block", "sword", "knife", "ledge_ascent", "ledge_launch", "ledge_flight"] or not source_player.has_animation(config.clips[name]):
 			fail("Missing or unsupported motion clip: " + str(name))
 			return
 		var input_name: String = config.clips[name]

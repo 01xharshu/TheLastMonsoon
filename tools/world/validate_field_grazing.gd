@@ -30,6 +30,19 @@ func run()->void:
   supported=supported and absf(animal.position.y-pasture.ground(animal.position))<.05
  check(identities.size()==pasture.animals.size(),"herd identities unique and use existing draft save registry")
  check(roads_clear and supported,"pastures supported and clear of roads crops and service lanes")
+ if full:
+  var visible_cattle:=0
+  for animal in pasture.animals:
+   if animal.kind!="bullock" or not animal.identity.begins_with("field_0_"):continue
+   var eye:=Vector3(-570,0,animal.global_position.z)
+   eye.y=pasture.ground(eye)+1.7
+   var chest:Vector3=animal.global_position+Vector3.UP*1.1
+   var ray:=PhysicsRayQueryParameters3D.create(eye,chest,1 | pasture.Terrain.TERRAIN_SUPPORT_LAYER)
+   var hit:=world.get_world_3d().direct_space_state.intersect_ray(ray)
+   if eye.distance_to(chest)<35.0 and (hit.is_empty() or hit.collider==animal or animal.is_ancestor_of(hit.collider)):
+    visible_cattle+=1
+   print("GRAZING ROAD SIGHT | ",animal.identity," distance=",eye.distance_to(chest)," hit=",hit.get("collider","none"))
+  check(visible_cattle==2,"both nearby cattle have a clear sightline from the farm lane")
  for species in ["bullock","horse"]:
   var selected:Node3D
   for animal in pasture.animals:

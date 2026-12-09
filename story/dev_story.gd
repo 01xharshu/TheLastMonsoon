@@ -195,6 +195,7 @@ func start_inquiry(_id:="police") -> bool:
    list.append(line("District officer","Mind your tongue. You are in a government office.",4.5,Vector3(-8,1.7,-4),Vector3(-9.5,1.4,-8),"warning"))
   else:
    list.append(line(record[0],record[1],record[2],Vector3(-8,1.7,-4),Vector3(-9.5,1.4,-8),"humiliation" if i<5 else "objection"))
+   if i==1:list.back()["senior_shoulder"]=true
   if i==3:
    var reaction:=line("","",2.6,Vector3(-8,1.7,-4),Vector3(-9.5,1.4,-8),"humiliation")
    reaction["laughter"]=true;list.append(reaction)
@@ -274,6 +275,7 @@ func enter_beat() -> void:
   camera_start=chacha_conversation_camera(camera_target)
   camera_end=camera_start
  if cue in ["reception","humiliation","objection","warning"]:frame_conversation("Second official" if record.get("laughter",false) else record.speaker)
+ if record.get("senior_shoulder",false):frame_senior_shoulder()
  camera.global_position=camera_start;camera.look_at(camera_target)
  for i in inquiry.officials.size():
   inquiry.officials[i].attention=player.global_position+Vector3.UP*.6
@@ -318,6 +320,21 @@ func frame_conversation(speaker: String) -> void:
  camera_start=focus+station.global_basis*offset
  camera_end=camera_start+station.global_basis.x*.08
  camera.fov=48
+
+func frame_senior_shoulder() -> void:
+ var senior: Node3D=inquiry.officials[0]
+ var framing=preload("res://story/dialogue_camera.gd")
+ var eye: Vector3=framing.eye(senior)
+ var hero_eye: Vector3=framing.eye(player)
+ var axis := hero_eye-eye
+ axis.y=0.0
+ axis=axis.normalized()
+ var side := axis.cross(Vector3.UP)
+ # Keep the senior officer on camera right and frame Arjun across the desk.
+ camera_start=eye-axis*1.20-side*.66+Vector3.UP*.22
+ camera_end=camera_start+axis*.07
+ camera_target=hero_eye+side*.46-Vector3.UP*.54
+ camera.fov=40.0
 
 func keep_camera_inside_room() -> void:
  if cue not in ["optional","entry","chamber","reception","humiliation","objection","warning","collar","guards","beating","collapse"]:return
@@ -470,7 +487,16 @@ func face(actor: Node3D,target: Vector3) -> void:
 func show_station_witness_alert() -> void:
  if not configured or active or player.get_meta("story_cinematic",false):return
  station_alert_remaining=2.6
- caption.text="Constable: There! He struck him! Sound the alarm!"
+ var spoken := "There! He struck him! Sound the alarm!"
+ caption.text="Constable: "+spoken
+ dialogue_voice.stop()
+ var path := "res://assets/audio/dialogue/%s.wav" % ("Constable\n"+spoken).sha256_text()
+ if ResourceLoader.exists(path):
+  var stream := load(path) as AudioStream
+  if stream != null:
+   dialogue_voice.stream=stream
+   station_alert_remaining=maxf(station_alert_remaining,stream.get_length()+.25)
+   dialogue_voice.play()
  caption.show()
  for bar in bars:bar.show()
 
@@ -498,6 +524,7 @@ func _process(delta: float) -> void:
   station_alert_remaining=maxf(0.0,station_alert_remaining-delta)
   if station_alert_remaining==0.0 or player.get_meta("story_cinematic",false):
    station_alert_remaining=0.0
+   dialogue_voice.stop()
    caption.hide()
    for bar in bars:bar.hide()
  pose.apply("",0,delta)

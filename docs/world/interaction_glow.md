@@ -10,6 +10,12 @@ Reusable native verification: `python3 tools/world/run_tutorial_guard_check.py -
 
 Normal play: restart the main project, approach an available chest, pickup, door or cart, and face it until its interaction prompt appears. The selected visual receives a travelling gold shine. Turn away, move out of reach, use/collect it or open the map to clear the highlight.
 
+## Nearby people and moving household carts
+
+Face a nearby street resident or village worker to see the contextual action list at the bottom right. Use **E** to greet and **F** to dismiss. Workers can also offer **J** to ask about work. Beside an outbound or returning household cart, **J** asks the travelling driver where they are going. The driver’s subtitle follows the trip direction. A parked household cart keeps its authored interaction rules.
+
+On controller, use Square to greet, Triangle to dismiss and D-pad Down for the contextual question. During recorded dialogue, the follow-up menu displays its current controls and only offers local advice if the matching recordings are imported. The approach list clears when the target leaves range or sight. Authored service NPCs show their available service actions in the corner with the existing interaction bindings and a separate dismissal action. Ride prompts retain their controls.
+
 ## Weapon inspection and soft radar — 2026-10-26
 
 Using a placed weapon opens `interaction/weapon_inspection.gd` before acquisition. This covers weapon-store pickups, weapon sidearm supplies and the family rack (smoke refills/ammunition retain their direct flows). A private SubViewport renders retained original weapon meshes/materials without copying scripts, collision or the focus overlay. Mesh bounds centre and fit each preview; drag rotates, scroll zooms. The world pauses during inspection; the previous pause and mouse state restore on leaving. Escape leaves; bottom buttons are Leave, Keep and Equip. Keyboard/controller UI focus supports button selection. Removing the source or player safely closes the window. Existing GameMenu input yields while inspection owns control.

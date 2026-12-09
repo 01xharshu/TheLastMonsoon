@@ -9,7 +9,7 @@ static func apply(visual: Node3D, vehicle: Node, side: String, contact: float) -
 	var fingers: Vector3 = -rail_frame.x * vehicle.transition_side
 	var palm_basis := Basis(rail_frame.y, fingers, rail_frame.y.cross(fingers))
 	var desired: Basis = skeleton.global_basis.inverse() * palm_basis * (equipment.palm_axes[side] as Basis).inverse()
-	var blended: Basis = hand.basis.slerp(desired, contact).orthonormalized()
+	var blended := hand.basis.orthonormalized().slerp(desired.orthonormalized(), contact).orthonormalized()
 	var target: Vector3 = skeleton.to_local(vehicle.transition_hand_world() + palm_basis.z * .018)
 	var palm: Vector3 = hand * equipment.palm_offsets[side]
 	var destination := palm.lerp(target, contact)

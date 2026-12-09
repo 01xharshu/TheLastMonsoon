@@ -4,7 +4,6 @@ var output := ""
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-	DisplayServer.window_set_size(Vector2i(1280,720))
 	root.content_scale_size = Vector2i(1280,720)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="): output = arg.trim_prefix("--output=")
@@ -12,6 +11,15 @@ func run() -> void:
 	root.add_child(world)
 	current_scene = world
 	print("SKY WORLD LOADED")
+	var startup_deadline := Time.get_ticks_msec() + 180000
+	var pasture: Node3D = world.get_node_or_null("FieldGrazing")
+	while (pasture == null or not pasture.ready_for_grazing) and Time.get_ticks_msec() < startup_deadline:
+		await process_frame
+		pasture = world.get_node_or_null("FieldGrazing")
+	if pasture == null or not pasture.ready_for_grazing:
+		push_error("Sky review timed out waiting for populated world startup")
+		await preload("res://tools/test_audio_cleanup.gd").finish(self,1)
+		return
 	var opening: Node = world.get_node_or_null("OpeningSequence")
 	if opening:
 		var skip := InputEventKey.new()
@@ -66,11 +74,18 @@ func run() -> void:
 		await RenderingServer.frame_post_draw
 		if output != "":
 			var capture := root.get_texture().get_image()
-			capture.resize(1280,720)
 			capture.save_png(output+"/"+str(spec[0])+".png")
 		costs.sort()
 		print("SKY WORLD ",spec[0]," frames=",frames," p50_ms=",costs[costs.size()/2]," p95_ms=",costs[int((costs.size()-1)*0.95)]," birds=",flock.visible)
-	print("SKY WORLD ROUTE PASS")
+	var cow: Node3D = pasture.animals[0]
+	var road := Vector2(-570.0, cow.global_position.z)
+	camera.position = Vector3(road.x, layout.height(road.x, road.y) + 1.7, road.y)
+	camera.look_at(cow.global_position + Vector3.UP)
+	for frame in range(12): await process_frame
+	await RenderingServer.frame_post_draw
+	if output != "":
+		root.get_texture().get_image().save_png(output+"/west_farm_road.png")
+	print("SKY WORLD ROUTE PASS | viewport=", root.size, " | farm road to first cow=",camera.position.distance_to(cow.global_position))
 	preload("res://tools/test_audio_cleanup.gd").stop(root)
 	world.queue_free()
 	await process_frame

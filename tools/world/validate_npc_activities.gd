@@ -157,11 +157,20 @@ func run() -> void:
 		var wheel_clearance:=INF
 		var roll_seen:=false
 		var roll_error:=0.0
+		var wipe_first := Vector3.ZERO
+		var wipe_travel := 0.0
+		var saw_wipe := false
 		for step in 600:
 			for record in jobs.records:
 				var cart_before: Vector3=record.cart.global_position if record==jobs.records[1] else Vector3.ZERO
 				var wheel_before: float=record.cart.get_node("WheelLeft").rotation.x if record==jobs.records[1] else 0.0
 				jobs.tick_worker(record,1.0/30.0)
+				if record.job == 0 and record.actor.get_meta("activity", "") == "clean_cart_wheel":
+					if not saw_wipe:
+						wipe_first = record.cloth.global_position
+						saw_wipe = true
+					wipe_travel = maxf(wipe_travel, wipe_first.distance_to(record.cloth.global_position))
+					check(record.cloth.visible and not record.tool.visible, "cartmaker swaps mallet for wiping cloth")
 				if correctives != null and record.job == 0:
 					var in_cycle := step < 24 or (step < 66 and step % 3 == 0)
 					if step < 20 or step == 47 or (sample_cycle and in_cycle):
@@ -178,6 +187,8 @@ func run() -> void:
 				if step>30:record.max_settled=maxf(float(record.get("max_settled",0.0)),record.last_hand)
 				record.max_hand=maxf(float(record.get("max_hand",0.0)),maxf(record.actor.get_meta("hand_contact_l",0.0),record.actor.get_meta("hand_contact_r",0.0)))
 			if step%60==0:await physics_frame
+		check(saw_wipe and wipe_travel > .20, "wheel cleaning visibly sweeps along the rim")
+		check(not jobs.records[0].cloth.visible and jobs.records[0].tool.visible, "cartmaker returns to mallet work")
 		if repair_stance.size()>=3 or sample_cycle:
 			print("REPAIR_WHEEL_CLEARANCE ",wheel_clearance)
 			check(wheel_clearance>=0.0,"repair calves and feet clear actual wheel envelope")
@@ -357,6 +368,58 @@ func run() -> void:
 		print("SLAP_CONTACT ",JSON.stringify({"health_before":before_slap,"health_after":vitality.health,"hand":str(defender._skeleton.to_global(defender._skeleton.get_bone_global_pose(defender._skeleton.find_bone("hand_r")).origin)),"target_head":str(vitality.head_shape.global_position),"attack_delivered":guard.attack_delivered}))
 		check(is_equal_approx(vitality.health,before_slap-5.0) and actor.get_meta("last_attacker",null)==defender,"female defensive slap contacts the actual receiver exactly once")
 		defender.queue_free();contact_world.queue_free()
+		await process_frame
+		var contact_player: CharacterBody3D = load("res://player/player.tscn").instantiate()
+		world.add_child(contact_player)
+		contact_player.set_physics_process(false)
+		awareness.viewer = contact_player
+		for sample in [[1.0, ""], [3.5, "stumble"], [6.0, "fall"]]:
+			reaction.finish()
+			reaction.cooldown = 0.0
+			contact_player.global_position = actor.global_position + Vector3(0, .9, 1.3)
+			var touched := false
+			for frame in 90:
+				await physics_frame
+				contact_player.velocity = Vector3(0, -.1, -float(sample[0]))
+				contact_player._move_with_fall_damage()
+				for index in contact_player.get_slide_collision_count():
+					if contact_player.get_slide_collision(index).get_collider() == actor.body_collider:
+						touched = true
+						break
+				if touched:
+					break
+			check(touched and reaction.state == sample[1], "real Arjun body contact at %.1f m/s yields %s" % [sample[0], "no knockdown" if sample[1] == "" else sample[1]])
+		reaction.finish()
+		reaction.cooldown = 0.0
+		contact_player.velocity = Vector3.ZERO
+		contact_player.global_position = actor.global_position + Vector3(0, .9, 6.0)
+		contact_player.get_node("CameraPivot").global_rotation.y = 0.0
+		contact_player.set_physics_process(true)
+		for frame in 6:
+			await physics_frame
+		Input.action_press("move_forward")
+		Input.action_press("sprint")
+		for frame in 120:
+			await physics_frame
+			if reaction.state != "":
+				break
+		Input.action_release("move_forward")
+		Input.action_release("sprint")
+		check(reaction.state == "fall", "normal forward and sprint input causes a civilian fall")
+		contact_player.set_physics_process(false)
+		contact_player.global_position += Vector3(0, 0, 5.0)
+		var saw_rise := false
+		for frame in 420:
+			await physics_frame
+			saw_rise = saw_rise or reaction.state == "rise"
+			if reaction.state == "":
+				break
+		check(saw_rise and reaction.state == "" and not actor.get_meta("civilian_reacting", false), "civilian rises and releases the activity lock after sprint contact")
+		check(actor.body_collider.get_node("BodyShape").transform.is_equal_approx(reaction.upright_shape), "recovery restores the upright body collider")
+		reaction.finish()
+		awareness.viewer = viewer
+		contact_player.queue_free()
+		await process_frame
 		check(policy.apply(vitality,1000.0,viewer,"weapon") and vitality.dead,"lethal civilian hit starts death")
 		motion._process(.5);await capture(camera,actor.global_position,"DeathFall")
 		motion._process(.6)

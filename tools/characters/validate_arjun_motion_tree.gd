@@ -7,11 +7,14 @@ func _run() -> void:
 	var model: Node3D = load("res://characters/arjun/arjun.glb").instantiate()
 	root.add_child(model)
 	var tree: AnimationTree = load("res://player/arjun_motion_tree.gd").new()
+	tree.retargeted_parkour = load("res://characters/arjun/parkour_motion.res")
 	model.add_child(tree)
 	if not tree.configure(model):
 		push_error("ARJUN MOTION TREE: failed to configure")
 		preload("res://tools/test_audio_cleanup.gd").finish(self,1)
 		return
+	# Let the mixer bind the library tracks before measuring evaluated skeleton poses.
+	await process_frame
 	var skeleton: Skeleton3D = model.find_children("*", "Skeleton3D", true, false)[0]
 	var thigh := skeleton.find_bone("thigh_l")
 	tree.update_motion(0.3, 1.0, 0.0, false)

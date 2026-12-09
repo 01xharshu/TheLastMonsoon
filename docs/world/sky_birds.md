@@ -1,5 +1,9 @@
 # Sky birds — 2026-10-07
 
+## Visible clouds and village flock — 2026-12-06
+
+The day/night sky now draws moving clouds from a seamless 256² noise texture using Godot 4.7.2's built-in FastNoiseLite and NoiseTexture2D. The cloud layer fades toward the horizon and darkens at night. The village flock circles Bhairavpur on a 53 m orbit with clear silhouettes and terrain-sampled altitude. It retains its day/twilight activity schedule and the original project meshes.
+
 Integrated twelve flocks of five birds in Suryagarh, with continuous circling, banking, independently phased wingbeats and glides. Shared original silhouettes, no physics or shadows, 650 m visibility cutoff.
 
 Focused validation: SKY BIRDS PASS for count, movement, wing nodes and terrain clearance. Native Metal/Forward+ on Apple M4: airborne silhouettes reviewed. Temporary outputs deleted. Both focused runs reported two ObjectDB instances leaked on exit, cause unverified. Full-world normal-speed visibility and performance acceptance remain open.

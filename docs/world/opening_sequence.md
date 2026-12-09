@@ -4,6 +4,8 @@ Updated: 2026-10-13 IST. The main checkout now consumes the opening refinements 
 
 ## Integrated requests
 
+- The Bhairavpur call uses a moving, chest-up angle on the existing cart driver. The following camera holds at the roadside while the oxen, wagon and passengers travel through the frame.
+
 - The opening diya is 35% of the shared household lamp's size. Its glass panels, metal enclosure, cap and handle are removed. It stays on the table throughout ignition; Arjun does not lift it.
 - The night scene begins with a brief spark in darkness and an already-burning match. No striking action is shown. The camera holds a wider upper-body composition with Arjun’s face, raised forward hand and table together; it does not zoom onto the match. The match lowers to the stationary wick, then the camera cuts directly to the window scene after the diya catches. The burnt-match table-placement beat is omitted.
 - Surface-derived thumb/index contacts keep the upright match held during ignition; the lighting reach now lowers the torso/knees enough to retain contact at the wick. At night time 6.2 s, the timeline advances directly to the 13.0 s window wait and changes camera angle; the match and its light are hidden across the cut. Walking foot contacts, restrained waiting, eyelid closure, speech-envelope mouth movement and continuous bed/rise staging are integrated.

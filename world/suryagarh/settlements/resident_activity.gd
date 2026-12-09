@@ -1,6 +1,9 @@
 extends Node
 ## A resident has a real destination, swept body, personal work tree and prop contact.
 var actor: Node3D
+var seat_partner: Node
+var seat_second := false
+
 var job := "social"
 var home := Vector2.ZERO
 var workplace := Vector2.ZERO
@@ -19,6 +22,10 @@ var visits: Dictionary={}
 var ankle_offsets: Dictionary={}
 var seated := false
 var returning := false
+var basket_errand := false
+var basket_load: Node3D
+var errand_stop := 0.0
+const ERRAND_STOP_SECONDS := 2.5
 var seeds_sown := 0
 var previous_seed_cycle := -1
 var seed_bowl: Node3D
@@ -86,7 +93,16 @@ func _work_tree() -> void:
 	actor.animation_tree.set("parameters/daily_work/blend_amount",0.0)
 
 func _prop() -> void:
-	if job=="carry":
+	if basket_errand:
+		prop=preload("res://assets/props/polyhaven/wicker_basket_01/wicker_basket_01_1k.gltf").instantiate()
+		basket_load=Node3D.new()
+		basket_load.name="FoldedLaundry"
+		prop.add_child(basket_load)
+		var props=preload("res://world/suryagarh/settlements/activity_props.gd")
+		props.box(basket_load,"UndyedLinen",Vector3(-.045,.10,0),Vector3(.19,.11,.15),props.material(Color(.75,.66,.51)))
+		props.box(basket_load,"IndigoCloth",Vector3(.073,.11,.035),Vector3(.11,.13,.13),props.material(Color(.20,.27,.33)))
+		basket_load.hide()
+	elif job=="carry":
 		prop=load("res://assets/props/polyhaven/wooden_crate_02/wooden_crate_02_1k.gltf").instantiate()
 		prop.scale=Vector3.ONE*.38
 	elif job=="well":
@@ -105,6 +121,7 @@ func _prop() -> void:
 func _physics_process(delta:float) -> void:
 	if actor.get_meta("civilian_reacting",false):return
 	if actor.get_meta("player_conversation",false) and is_instance_valid(viewer):
+		actor.remove_meta("bench_conversation_role")
 		actor.travel_speed=0.0
 		actor.animation_tree.set("parameters/daily_work/blend_amount",0.0)
 		var offset:Vector3=viewer.global_position-actor.global_position
@@ -116,11 +133,11 @@ func _physics_process(delta:float) -> void:
 			var talking:bool=actor.get_meta("speaking",false)
 			attention_gesture=move_toward(attention_gesture,1.0 if talking else 0.0,delta*3.0)
 			var gesture:float=sin(attention_age*2.1)*.035
-			if prop!=null:
+			if prop!=null and prop.visible:
 				# Keep the occupied hands on their work tool while the head moves.
 				for side in ["l","r"]:
 					if job=="groom" and side=="l":continue
-					var grip:=Vector3(.20 if side=="l" else -.20,.12,0)
+					var grip:=_carry_grip(side)
 					if job=="hoe":grip=Vector3(0,.34 if side=="l" else .18,0)
 					if job=="well":grip=Vector3(.12 if side=="l" else -.12,.25,0)
 					actor.solve_hand_contact(side,prop.to_global(grip));actor.set_grip(side,.78 if job=="hoe" else .5)
@@ -162,6 +179,8 @@ func tick(delta:float, animate:=true) -> void:
 		var ground:=WalkRoute.support(actor,actor.global_position)
 		if is_finite(ground) and absf(ground-actor.global_position.y)<.3:actor.global_position.y=ground
 	var moving:=offset.length()>.08
+	if basket_errand and (moving or not working):errand_stop=0.0
+	if seated and (moving or not working):actor.remove_meta("bench_conversation_role")
 	actor.set_meta("daily_activity",job if working and not moving else ("going_to_"+job if working else "going_home"))
 	visits[str(actor.get_meta("daily_activity"))]=true
 	actor.animation_tree.set("parameters/daily_work/blend_amount",0.0 if moving or not working else 1.0)
@@ -189,9 +208,19 @@ func tick(delta:float, animate:=true) -> void:
 		actor.travel_speed=0.0
 		var endpoint:bool=commute.is_empty() or (route_goal==commute.size()-1 if outward else route_goal==0)
 		if not endpoint:route_goal+=route_direction;moving=true
+		elif basket_errand and working:
+			errand_stop+=delta
+			actor.set_meta("daily_activity","dropping_off_laundry" if returning else "collecting_laundry")
+			if errand_stop>=ERRAND_STOP_SECONDS:
+				if returning:trips+=1
+				returning=not returning
+				errand_stop=0.0
 		elif job=="carry" and working and fposmod(elapsed,12.0)<delta:returning=not returning;trips+=1
 	for side in ["l","r"]:actor.foot_plant.ankle_height[side]=(layout.height(actor.global_position.x,actor.global_position.z) if seated and not moving else actor.global_position.y)+ankle_offsets[side]
 	if seed_scatter!=null:seed_scatter.visible=working and not moving and animate
+	if basket_errand:
+		prop.visible=working
+		basket_load.visible=returning
 	if animate:
 		actor._set_animation(&"walk" if actor.travel_speed>0 else &"idle",delta)
 		if not moving and working and seated:_sit()
@@ -210,6 +239,10 @@ func _sit() -> void:
 		actor.foot_plant._solve(actor.foot_plant.legs[side],rig.to_local(ankle))
 	var collision:CollisionShape3D=actor.body_collider.get_node("BodyShape");collision.shape.height=1.10;collision.position.y=.83
 
+func _carry_grip(side:String) -> Vector3:
+	var sign_x := 1.0 if side=="l" else -1.0
+	return Vector3(.18*sign_x,.10,.0) if basket_errand else Vector3(.20*sign_x,.12,0)
+
 func _hands(moving:bool) -> void:
 	hand_error=0.0
 	if job=="well" and not moving:
@@ -217,12 +250,16 @@ func _hands(moving:bool) -> void:
 		if well_drawing!=null and well_drawing.draw(self,age_step):return
 	if prop!=null:
 		prop.position=Vector3(0,.88,.36)
+		if basket_errand:
+			var dip := sin(PI * errand_stop / ERRAND_STOP_SECONDS)
+			prop.position.y -= .085 * dip
+			prop.rotation.x = .16 * dip
 		if job=="hoe" and not moving:
 			prop.position=Vector3(0,.87+.10*(.5-.5*cos(elapsed*TAU/4.5)),.27);prop.rotation.x=.27*sin(elapsed*TAU/4.5)
 		elif job=="well" and not moving:prop.position.y=.83+.10*sin(elapsed*TAU/4.5)
 		elif job=="groom" and not moving:prop.position=Vector3(0,1.15+.05*sin(elapsed*TAU/3),.47)
 		for side in ["l","r"]:
-			var grip:=Vector3(.20 if side=="l" else -.20,.12,0)
+			var grip:=_carry_grip(side)
 			if job=="hoe":grip=Vector3(0,.34 if side=="l" else .18,0)
 			if job=="well":grip=Vector3(.12 if side=="l" else -.12,.25,0)
 			if job=="groom" and side=="l":continue
@@ -241,16 +278,44 @@ func _hands(moving:bool) -> void:
 		var cycle:=int(elapsed/4.5)
 		if cycle!=previous_seed_cycle:
 			previous_seed_cycle=cycle;seeds_sown+=1;actor.set_meta("seeds_sown",seeds_sown)
+	elif job=="social" and seated and not moving and is_instance_valid(seat_partner):
+		_pose_seat_conversation()
 	elif job in ["social","inspect"] and not moving:
 		actor.solve_hand_contact("r",actor.to_global(Vector3(-.23,.70+.12*sin(elapsed*TAU/5),.25)))
 
+func _pose_seat_conversation() -> void:
+	var partner: Node3D = seat_partner.actor
+	if not is_instance_valid(partner) or partner.get_meta("daily_activity","")!="social" or partner.get_meta("dead",false) or partner.get_meta("knocked_out",false):
+		actor.remove_meta("bench_conversation_role")
+		return
+	var conversation_age: float = seat_partner.elapsed if seat_second else elapsed
+	var cycle := fposmod(conversation_age, 8.0)
+	var speaking := (cycle >= 4.0) == seat_second
+	var beat := fposmod(cycle, 4.0)
+	var emphasis := smoothstep(.18,.65,beat)*(1.0-smoothstep(2.65,3.4,beat)) if speaking else 0.0
+	actor.set_meta("bench_conversation_role","speaker" if speaking else "listener")
+	var side := "l" if seat_second else "r"
+	var sign_side := 1.0 if seat_second else -1.0
+	var target := Vector3(sign_side*.22,.63+.18*emphasis,.24+.14*emphasis)
+	actor.solve_hand_contact(side,actor.to_global(target))
+	var head: int = actor._bones.get("head",-1)
+	if head>=0:
+		var pitch := .025*sin(beat*2.1) if speaking else .065*sin(beat*PI)*smoothstep(0.0,.4,beat)*(1.0-smoothstep(1.1,1.6,beat))
+		var facing := clampf(atan2(partner.global_position.x-actor.global_position.x, .7),-.42,.42)
+		actor._skeleton.set_bone_pose_rotation(head,actor._base_rotations["head"]*Quaternion(actor._yaw_axes["head"],facing)*Quaternion(actor._pitch_axes["head"],pitch))
+
 func export_state()->Dictionary:
 	var p:Vector3=actor.global_position
-	return {"elapsed":elapsed,"position":[p.x,p.y,p.z],"returning":returning,"trips":trips,"seeds_sown":seeds_sown,"route_goal":route_goal,"route_direction":route_direction}
+	var state := {"elapsed":elapsed,"position":[p.x,p.y,p.z],"returning":returning,"trips":trips,"seeds_sown":seeds_sown,"route_goal":route_goal,"route_direction":route_direction}
+	if basket_errand:state["errand_stop"]=errand_stop
+	return state
 
 func restore_state(state:Dictionary)->void:
 	if state.is_empty():return
 	elapsed=maxf(0,float(state.get("elapsed",elapsed)));returning=bool(state.get("returning",false));trips=maxi(0,int(state.get("trips",0)))
+	if basket_errand:
+		errand_stop=clampf(float(state.get("errand_stop",0.0)),0.0,ERRAND_STOP_SECONDS)
+		basket_load.visible=returning
 	seeds_sown=maxi(0,int(state.get("seeds_sown",0)))
 	route_goal=clampi(int(state.get("route_goal",route_goal)),0,maxi(0,commute.size()-1));route_direction=1 if int(state.get("route_direction",1))>=0 else -1
 	var p:Variant=state.get("position")

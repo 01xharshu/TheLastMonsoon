@@ -68,7 +68,8 @@ def back_tail(rig,body,index,material):
    outer=cotton.ray_cast(Vector((x,.6,z)),Vector((0,-1,0)))
    if outer[0] is not None:surface=max(surface,outer[0].y+.018)
    loose=max(0,min(1,(t-.3)/.3));loose=loose*loose*(3-2*loose)
-   y=max(surface+.026,(.20+.08*t)*loose)+.005*math.sin(column/(columns-1)*math.pi*4)*t
+   # Let the free end fall along the fitted back, with room for folds.
+   y=surface+.026+.014*loose+.005*math.sin(column/(columns-1)*math.pi*4)*t
    points.append((x,y,z))
  for row in range(rows):
   for column in range(columns-1):

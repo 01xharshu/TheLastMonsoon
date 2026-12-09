@@ -29,13 +29,20 @@ func run() -> void:
  var story: Node=world.get_node("DevStory");var inquiry: Node=world.get_node("DevInquiry")
  check(story.configured and story.pose.node!=null,"cinematic and AnimationTree layer configured")
  if not story.configured or story.pose.node==null:world.queue_free();await process_frame;quit(1);return
+ story.show_station_witness_alert()
+ check(story.dialogue_voice.playing and story.dialogue_voice.stream!=null and story.caption.text.begins_with("Constable:"),"station witness alert starts the recorded constable line")
+ if story.dialogue_voice.stream!=null:
+  check(story.station_alert_remaining>story.dialogue_voice.stream.get_length(),"station witness caption covers its full WAV")
  inquiry.begin();player.global_position=station.to_global(Vector3(0,.9,20));player.velocity=Vector3.ZERO
  for frame in 5:await physics_frame
  story._process(0)
  print("STORY GATE ",inquiry.stage," / ",station.to_local(player.global_position)," configured ",story.configured," busy ",player.get_meta("document_busy",false)," police ",root.get_node("SaveManager").police_case_active(player))
  check(story.active and story.kind=="inquiry","main gate starts cinematic")
+ check(story.station_alert_remaining==0.0 and not story.caption.text.begins_with("Constable:"),"inquiry replaces the station witness alert")
  if not story.active:world.queue_free();await process_frame;quit(1);return
  check(not player.is_physics_processing() and player.get_meta("story_cinematic",false),"cinematic contains gameplay")
+ var shoulder_beats: Array = story.beats.filter(func(beat: Dictionary) -> bool: return beat.get("senior_shoulder",false))
+ check(shoulder_beats.size()==1 and shoulder_beats[0].speaker=="Arjun","one senior shoulder cut on Arjun’s question")
  var laughter_beats: Array = story.beats.filter(func(beat: Dictionary) -> bool: return beat.get("laughter",false))
  check(laughter_beats.size()==1 and story.mocking_laughter.stream!=null,"station includes one recorded laughter reaction")
  if laughter_beats.size()==1 and story.mocking_laughter.stream!=null:
@@ -49,6 +56,13 @@ func run() -> void:
   while story.beat_index<checkpoint:
    story.age=float(story.beats[story.beat_index].seconds);story.update_acting(0.0,1.0)
    story.beat_index+=1;story.enter_beat()
+   if story.beats[story.beat_index].get("senior_shoulder",false):
+    var senior: Node3D=inquiry.officials[0]
+    var axis: Vector3=player.global_position-senior.global_position
+    axis.y=0.0
+    check(senior.seated and (story.camera.global_position-senior.global_position).dot(axis)<0.0 and is_equal_approx(story.camera.fov,40.0),"enquiry shot frames Arjun from behind the seated officer")
+   elif story.beats[story.beat_index-1].get("senior_shoulder",false):
+    check(is_equal_approx(story.camera.fov,48.0),"next enquiry beat restores the ordinary lens")
    if story.beats[story.beat_index].get("laughter",false):check(story.mocking_laughter.playing,"mocking reaction plays recorded laughter")
   if checkpoint==12:
    check(story.dialogue_voice.playing and story.dialogue_voice.stream!=null,"district officer voice starts on its actual dialogue beat")

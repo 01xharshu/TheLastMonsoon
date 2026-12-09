@@ -25,6 +25,18 @@ func observe_gathering(passage, heard: Dictionary) -> void:
 	check(passage.opening.subtitle.text == "%s: %s" % line,"Fireside caption matches its recording")
 	check(passage.gathering_caption_until < passage.DURATION,"Fireside speech fits before the room transition")
 	heard[turn] = true
+func check_pass_by(camera: Camera3D, cart: Node3D, age: float) -> void:
+	var frame := camera.get_viewport().get_visible_rect()
+	if age >= 14.2 and age < 14.31:
+		for local_point: Vector3 in [Vector3(0,1.4,-2.6),Vector3(0,1.4,4.0)]:
+			check(frame.has_point(camera.unproject_position(cart.to_global(local_point))),
+				"Roadside camera fits the draft team and cart tail together")
+	if age >= 20.35 and age < 20.5:
+		for side in [-1.0,1.0]:
+			var tail := cart.to_global(Vector3(side,1.4,4.0))
+			check(camera.unproject_position(tail).x < frame.position.x,
+				"Cart tail clears the roadside frame before the fade")
+
 func run() -> void:
 	root.size = Vector2i(1280,720)
 	root.content_scale_size = Vector2i(1280,720)
@@ -42,6 +54,12 @@ func run() -> void:
 	world.add_child(opening)
 	opening.start(world)
 	opening.set_process(false)
+	# The normal title sequence gives the paced resident spawner time to run.
+	# Give it the same opportunity before seeking past the titles in this fixture.
+	var gathering: Node = world.find_child("FireGatheringResidents",true,false)
+	var residents_deadline := Time.get_ticks_msec() + 12000
+	while is_instance_valid(gathering) and gathering.members.size() < 2 and Time.get_ticks_msec() < residents_deadline:
+		await process_frame
 	var cart: Node3D = world.get_node("LiveCarts/VillageBullockCart")
 	var saved_transform := cart.global_transform
 	check(opening.titles.CARDS[6][0] == "HeyaHarshu Creative Studio Presents","Studio credit must match exact requested spelling")
@@ -65,7 +83,6 @@ func run() -> void:
 	var fixed_camera := Vector3.INF
 	var photographed: Dictionary = {}
 	var heard: Dictionary = {}
-	var gathering: Node = world.find_child("FireGatheringResidents",true,false)
 	check(gathering != null,"Existing night gathering is integrated")
 	if DisplayServer.get_name() == "headless":
 		var wheel_motion := cart.get_node("WheelMotion")
@@ -81,9 +98,12 @@ func run() -> void:
 			previous = cart.global_position
 			if passage.age>=8.5 and passage.age<12.7:
 				check("Bhairavpur" in opening.subtitle.text and passage.arrival_called,"Driver arrival dialogue is integrated")
+				var driver_eye: Vector3 = preload("res://story/dialogue_camera.gd").eye(cart.driver)
+				check(opening.camera.global_position.distance_to(driver_eye)<1.85,"Bhairavpur line uses a close driver shot")
 			if passage.age >= 13:
 				if not fixed_camera.is_finite(): fixed_camera = opening.camera.global_position
-				check(opening.camera.global_position.is_equal_approx(fixed_camera),"Wheel camera must hold still")
+				check(opening.camera.global_position.is_equal_approx(fixed_camera),"Roadside camera must hold still")
+				check_pass_by(opening.camera,cart,passage.age)
 	else:
 		var start := Time.get_ticks_msec()
 		var last := start
@@ -100,7 +120,8 @@ func run() -> void:
 				previous = cart.global_position
 				if passage.age >= 13:
 					if not fixed_camera.is_finite(): fixed_camera = opening.camera.global_position
-					check(opening.camera.global_position.is_equal_approx(fixed_camera),"Native fixed wheel camera")
+					check(opening.camera.global_position.is_equal_approx(fixed_camera),"Native fixed roadside camera")
+					check_pass_by(opening.camera,cart,passage.age)
 				var beat := floori(passage.age)
 				if beat in [3,9,12,17,22] and not photographed.has(beat):
 					photographed[beat] = true

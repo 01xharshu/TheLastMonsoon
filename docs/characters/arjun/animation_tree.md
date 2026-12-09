@@ -29,6 +29,8 @@ To preview, assign the resulting resource to **Retargeted Locomotion** on the pl
 
 Native Metal review (2026-11-24): `capture_arjun_walk_live.gd` now accepts `TLM_LOCOMOTION_CANDIDATE` and writes only to the supplied disposable `TLM_STORY_TEST_DIR`. With a candidate assigned it uses the New Journey outfit and stowed talwar, and samples walk, sprint and stop. Both Walking_A and a disposable Walking_B comparison completed and reached zero speed after release. At the current 4 m/s walk setting, Walking_A reads as a jog, while Walking_B still shows exaggerated knee lift and crouched poses in the samples. The shipped gait is unchanged. Next compare Walking_C and determine a matched cadence/stride using measured support-foot travel; require visual and sole-contact checks before promotion.
 
+2026-12-06 candidate follow-up. Walking_C from the retained KayKit 1.1 CC0 source baked with the existing bone map and rendered at 60 Hz with the New Journey outfit. Sampled poses showed pronounced knee lift and the lowest foot varied −22 to +168 mm across the combined walk, sprint and stop sequence. The candidate was rejected for gameplay. The existing library assignment remains in use.
+
 ## Priority motion integration — 2026-11-24
 
 The live player now assigns `characters/arjun/kaykit_priority_motion.res`. It contains KayKit Running_A and Jump_Idle retargeted as `run` and `jump_fall` using `kaykit_arjun_priority_map.json`. Rebuild with the same baker command above using that map and output. Walk retains the built-in gait. Jump takeoff remains the existing rise pose, with airborne descent blended using vertical velocity. The loader also accepts future swim idle/stroke and ledge leap/catch/hang pose overrides, preserving the existing swim and collision-driven climb logic when entries are absent.
@@ -57,6 +59,19 @@ godot --headless --path . --script res://tools/characters/bake_arjun_locomotion.
 Run `tools/characters/validate_combat_rescue.gd` at fixed 60 Hz to verify both fists and the grounded kick against a physical receiver, an out-of-range miss, in-range and out-of-range knife and sword sweeps, and the existing grapple branch. Air kicks and opponent actions use their existing motions.
 
 The populated regression in `tools/world/validate_populated_melee.gd` loads Suryagarh and uses the authored Thana Burkundaz. The knife pass exercises live law response. The talwar pass holds the opponent at a measured range in the fixture to check blade contact and recovery independently of the officer’s pursuit. Run with `-- --live` to retain pursuit and test Arjun’s retreat, the officer’s counterattack, and Arjun’s talwar recovery in a moving encounter.
+
+## Parkour source and timing
+
+The player scene assigns `characters/arjun/parkour_motion.res`. The retained Quaternius Universal Animation Library 2 Standard GLB and CC0 license are in `WorkingAssets/Arjun/animation_sources/quaternius-2/`. The offline baker maps its one-metre climb, jump start, and airborne idle onto Arjun. During setup the tree samples those actions at the normalized phases listed in `PARKOUR_PHASES` and blends their rotations into Arjun’s contact poses. The climb controller advances between the poses as Arjun reaches, catches, hangs, pulls, presses over the coping and recovers. The bar swing uses the hanging pose with a pendulum-driven body and separately solved palms. The regular falling branch retains the KayKit descent.
+
+Rebuild with the project’s Godot executable:
+
+```sh
+godot --headless --path . --script res://tools/characters/bake_arjun_locomotion.gd -- \
+  "$PWD/WorkingAssets/Arjun/animation_sources/quaternius-2/UAL2_Standard.glb" \
+  "$PWD/WorkingAssets/Arjun/animation_sources/quaternius-2/parkour_map.json" \
+  res://characters/arjun/parkour_motion.res
+```
 
 ## Upper Thana flagpole route
 

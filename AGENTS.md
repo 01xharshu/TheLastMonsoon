@@ -38,6 +38,18 @@
 - Preserve the minimap's established placement. Instructions belong at the top left; introduction blinks the existing UI element itself without adding highlight boxes. Reuse the existing survival diamonds and shared map/waypoint state.
 - Keep the opening → tutorial → horse/story handoff and saved tutorial progress integrated. Update the focused documentation and reusable validation when that contract changes.
 
+## Universal game integration rule
+
+- Apply this rule to every game integration, including assets, shaders, animation, world systems, libraries and authoring tools. Reuse suitable project resources and freely available or open-source resources when they fit the game's goals. Verify that each external resource's license permits its intended use, including modification and distribution where applicable. Record its source, version, license and required attribution alongside the integration.
+- Choose implementations that improve or preserve period realism, visual quality and responsive gameplay within the target runtime budget. Reduce GPU and overall frame cost where possible. Reuse established visibility, LOD, streaming and simulation systems where applicable. Review changes through the normal gameplay route with the expected population, interactions and effects active.
+- For changes that may materially affect runtime cost, compare native before-and-after frame times in milliseconds on representative routes, using the same actual 3D resolution, quality, camera path, population and gameplay state. Report p50, p95, p99 and hitches, and separate GPU and CPU timing where profiling supports it. Check visible quality and gameplay behavior in the same scenarios. Record the limits of the evidence and resolve material regressions before accepting the integration.
+
+## Universal handheld paper reader
+
+- Route any paper Arjun deliberately reads through the shared handheld reader. This includes notes, job notices and assignments, letters, newspapers, articles and readable physical maps. Keep the original document content and actions with their existing gameplay owners.
+- Frame the sheet from above in Arjun's hands. Show hands and lower forearms around the paper with the world behind it. Exclude the head, torso and equipment from the reading camera. Use original period appropriate layouts and assets.
+- Place Zoom, Previous, Next, Read, Flip and Put away on the right as applicable. Put the document title below a divider. Restore the prior camera, controls and equipment when the paper is put away. Verify the rendered grip and paper contact through the actual entry points.
+
 ## Expansion performance rule
 
 - Reuse terrain/forest visibility and LOD and `systems/simulation_budget.gd` for new autonomous content. Keep nearby interactions/combat at full rate; accumulate elapsed time for remote updates, retain schedules/identity/save state and swept obstacle checks, and restore immediately on approach. Cache world references during setup, scope caches to the world, amortise spawning, and keep expensive work out of frame loops. Activate optional effects by region; never suspend a quest/save owner or remove collision merely because it is distant. Measure native frame times at the actual 3D budget before accepting batching or pooling.

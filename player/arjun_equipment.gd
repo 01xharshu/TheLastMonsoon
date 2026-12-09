@@ -102,11 +102,10 @@ func setup(rig: Skeleton3D) -> void:
 	var blade_basis: Basis = hand_rest.basis*palm_axes["r"]
 	var hand_placement := Transform3D(blade_basis, hand_rest*palm_offsets["r"] - blade_basis * Vector3(-0.095, -0.002, 0))
 	talwar_hand = attach_at_rest("hand_r", TALWAR, hand_placement, "TalwarHeld")
-	var blade_axis := Vector3(0, -0.96, -0.28).normalized()
-	var waist_basis := Basis(blade_axis, Vector3.RIGHT, blade_axis.cross(Vector3.RIGHT))
-	var sword_axis := Vector3(.35,-.936,0).normalized()
+	# Keep the curved scabbard across the back and above the swinging knees.
+	var sword_axis := Vector3(.74,-.67,0).normalized()
 	var sword_basis := Basis(sword_axis, Vector3.FORWARD, sword_axis.cross(Vector3.FORWARD))
-	talwar_waist = attach_at_rest("spine_03", TALWAR, Transform3D(sword_basis, Vector3(-.34,1.46,-.18)), "TalwarStowed")
+	talwar_waist = attach_at_rest("spine_03", TALWAR, Transform3D(sword_basis, Vector3(-.35,1.53,-.23)), "TalwarStowed")
 	var barrel := Vector3(-0.25, 0.968, 0).normalized()
 	var back_up := Vector3(0, 0, 1)
 	var back_basis := Basis(barrel, back_up, barrel.cross(back_up))
@@ -162,7 +161,9 @@ func setup(rig: Skeleton3D) -> void:
 	pistol_charge.top_level = true
 	pistol_charge.hide()
 	knife_hand = attach_at_rest("hand_r", KNIFE, Transform3D(blade_basis,right_palm-blade_basis*Vector3(-.045,0,0)), "KnifeHeld")
-	knife_hip = attach_at_rest("pelvis", KNIFE, Transform3D(waist_basis,Vector3(-.26,.86,-.03)), "KnifeSheathed")
+	var knife_axis := Vector3(0, -0.96, -0.28).normalized()
+	var knife_waist_basis := Basis(knife_axis, Vector3.RIGHT, knife_axis.cross(Vector3.RIGHT))
+	knife_hip = attach_at_rest("pelvis", KNIFE, Transform3D(knife_waist_basis,Vector3(-.26,.86,-.03)), "KnifeSheathed")
 	carry_motion = preload("res://player/arjun_carry_motion.gd").new()
 	carry_motion.name = "CarryMotion"
 	add_child(carry_motion)
@@ -284,13 +285,13 @@ func _loading_pinch(contact: Vector3, axis: Vector3, amount: float) -> void:
 	_solve_loading_digit("index",contact+across*pad,-palm.z)
 	_solve_loading_digit("thumb",contact-across*pad,-palm.z)
 
-func apply_rifle_grip(sword_striking := false) -> void:
+func apply_rifle_grip(sword_striking := false, sword_stride := 0.0) -> void:
 	pistol_charge.hide()
 	animate_ramrod()
 	if enfield_cartridge: enfield_cartridge.call("update_loading", int(selected), stowed, reload_progress, enfield_hand)
 	if stowed: return
 	if selected == Selection.TALWAR or selected == Selection.KNIFE:
-		if not sword_striking: apply_sword_rest()
+		if not sword_striking: apply_sword_rest(sword_stride if selected == Selection.TALWAR else 0.0)
 		_grasp("r")
 		return
 	if selected == Selection.BOW:
@@ -446,14 +447,21 @@ func grip_errors() -> Dictionary:
 		"left_palm_m": (skeleton.get_bone_global_pose(skeleton.find_bone("hand_l"))*palm_offsets["l"]).distance_to(gun_transform * rifle_support)
 	}
 
-func apply_sword_rest() -> void:
+func apply_sword_rest(stride := 0.0) -> void:
 	# Relax the right arm; keep the blade down and clear of the right leg.
 	var hand_index := skeleton.find_bone("hand_r")
 	var blade := Vector3(-0.18,-0.91,0.38).normalized()
+	# At speed, carry the blade off the boot line and lift its point.
+	var moving_blade := Vector3(-0.36,-0.59,0.72).normalized()
+	blade = blade.slerp(moving_blade,clampf(stride,0.0,1.0))
 	var across := Vector3.FORWARD.cross(blade).normalized()
 	var desired := Basis(blade,across,blade.cross(across))
 	var hand_basis: Basis = desired*(palm_axes["r"] as Basis).inverse()
 	var contact := Vector3(-0.39,0.91,0.16)
+	if stride > 0.0:
+		var shoulder := skeleton.get_bone_global_pose(skeleton.find_bone("upperarm_r")).origin
+		var animated_hand := skeleton.get_bone_global_pose(hand_index).origin
+		contact.z += clampf((animated_hand.z-shoulder.z)*.55,-.09,.09)*stride
 	for i in 4:
 		_solve_arm("r",contact-hand_basis*palm_offsets["r"])
 		var parent := skeleton.get_bone_parent(hand_index)
@@ -480,6 +488,12 @@ func apply_sword_strike(progress: float, target_world: Vector3) -> void:
 	blade = blade.lerp(Vector3(-.18,-.91,.38).normalized(),recovery).normalized()
 	var across := Vector3.UP.cross(blade).normalized()
 	if across.length_squared()<.01: across = Vector3.RIGHT
+	# Match the idle wrist roll at both ends of the strike.
+	var rest_roll := Vector3.FORWARD.cross(blade).normalized()
+	var rest_weight := maxf(1.0-smoothstep(0.0,.16,progress),recovery)
+	if rest_roll.length_squared()>.01:
+		var roll := atan2(blade.dot(across.cross(rest_roll)),across.dot(rest_roll))
+		across = across.rotated(blade,roll*rest_weight)
 	var desired := Basis(blade,across,blade.cross(across))
 	var hand_basis: Basis = desired*(palm_axes["r"] as Basis).inverse()
 	var hand_index := skeleton.find_bone("hand_r")

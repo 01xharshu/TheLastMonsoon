@@ -1,0 +1,25 @@
+{
+  "bones": {
+    "pelvis": "pelvis",
+    "spine_01": "spine_01",
+    "spine_02": "spine_02",
+    "head": "Head",
+    "thigh_l": "thigh_l",
+    "calf_l": "calf_l",
+    "foot_l": "foot_l",
+    "upperarm_l": "upperarm_l",
+    "lowerarm_l": "lowerarm_l",
+    "hand_l": "hand_l",
+    "thigh_r": "thigh_r",
+    "calf_r": "calf_r",
+    "foot_r": "foot_r",
+    "upperarm_r": "upperarm_r",
+    "lowerarm_r": "lowerarm_r",
+    "hand_r": "hand_r"
+  },
+  "clips": {
+    "ledge_ascent": "ClimbUp_1m",
+    "ledge_launch": "NinjaJump_Start",
+    "ledge_flight": "NinjaJump_Idle_Loop"
+  }
+}

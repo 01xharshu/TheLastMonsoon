@@ -29,13 +29,15 @@ def main():
     parser.add_argument('--real-extended', action='store_true', help='Use all four actual WAVs for the first longer exchange.')
     parser.add_argument('--test-choices', action='store_true', help='Stage a temporary busy-response WAV for choice tests.')
     parser.add_argument('--real-choices', action='store_true', help='Use the actual busy and departure recordings.')
+    parser.add_argument('--peer-variety', action='store_true', help='Exercise the new recorded peer topics.')
+    parser.add_argument('--test-local-advice', action='store_true', help='Test the local-advice menu and its voiced turn order.')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='tlm-voice-fixture-') as folder:
         project = Path(folder)
-        for directory in ('world/suryagarh', 'tools/voices', 'assets/audio/dialogue', 'story'):
+        for directory in ('world/suryagarh', 'tools/voices', 'assets/audio/dialogue', 'assets/ui/fonts', 'story'):
             (project / directory).mkdir(parents=True)
         (project / 'project.godot').write_text('[application]\nconfig/name="Voice Fixture"\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n')
-        for path in ('world/suryagarh/player_street_conversation.gd', 'tools/voices/validate_player_street_conversation.gd', 'story/dialogue_expression.gd'):
+        for path in ('world/suryagarh/player_street_conversation.gd', 'tools/voices/validate_player_street_conversation.gd', 'story/dialogue_expression.gd', 'assets/ui/fonts/MFBOldstyle-Regular.otf'):
             shutil.copy2(ROOT / path, project / path)
         samples = {'male': key('Indian male', 'Good morning.'),
                    'female': key('Indian female', 'Good morning.'),
@@ -66,6 +68,12 @@ def main():
             for name in (f'context_police_collision_{index}.wav', f'context_police_assault_{index}.wav', f'context_shop_hello_{index}.wav'):
                 source = samples['male'] if args.temporary_samples else name
                 shutil.copy2(ROOT / 'assets/audio/dialogue' / source, project / 'assets/audio/dialogue' / name)
+        if args.peer_variety:
+            from generate_errand_voices import extra_peer_pairs
+            for name, _, _ in extra_peer_pairs():
+                filename = name + '.wav'
+                shutil.copy2(ROOT / 'assets/audio/dialogue' / filename, project / 'assets/audio/dialogue' / filename)
+            (project / 'peer_variety_enabled').touch()
         if args.test_mary:
             for index in (0, 1):
                 source = f'context_mary_depart_{index}.wav' if args.real_choices else samples['female']
@@ -82,6 +90,13 @@ def main():
                              + [f'peer_female_{index}_{turn}' for turn in ('question', 'answer')]):
                     shutil.copy2(ROOT / 'assets/audio/dialogue' / samples['female'],
                                  project / 'assets/audio/dialogue' / f'context_mary_{part}.wav')
+        if args.test_local_advice:
+            for clip, profile in (("context_arjun_ask_local.wav", "arjun"),
+                                  ("context_male_local_advice.wav", "male")):
+                source = samples[profile] if args.temporary_samples else clip
+                shutil.copy2(ROOT / 'assets/audio/dialogue' / source,
+                             project / 'assets/audio/dialogue' / clip)
+            (project / 'local_advice_enabled').touch()
         if args.test_choices:
             source = 'context_arjun_choice_busy.wav' if args.real_choices else samples['arjun']
             shutil.copy2(ROOT / 'assets/audio/dialogue' / source,

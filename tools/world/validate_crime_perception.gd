@@ -196,10 +196,40 @@ func run() -> void:
 	check(crime.patrols.all(func(p):return p.state=="return"),"dispatched police return to duty after case clears")
 	crime.patrols.clear()
 	for officer in dispatched:officer.queue_free()
+	await civilian_crime_checks()
 	await boarding_checks()
 	completed = true
 	print("CRIME PERCEPTION ",JSON.stringify({"checks":count,"status":"PASS" if failures.is_empty() else "FAIL","failures":failures}))
 	root.get_node("SaveManager").quit_game(0 if failures.is_empty() else 1)
+
+func civilian_crime_checks() -> void:
+	var previous:=current_scene;current_scene=null;previous.queue_free()
+	for frame in 3:await process_frame
+	var world:=Node3D.new();root.add_child(world);current_scene=world
+	var player:=TestPlayer.new();player.name="Player";player.position=Vector3(0,0,1);world.add_child(player)
+	var stance:=Stance.new();stance.name="StealthStance";player.add_child(stance)
+	var crime:Node3D=load("res://tools/world/crime_perception_fixture.gd").new();world.add_child(crime);crime.player=player
+	var victim:=Probe.new();world.add_child(victim);victim.set_meta("combat_faction","indian");victim.add_to_group("combat_actors")
+	victim.set_meta("last_hit_kind","punch")
+	await sync()
+	crime.report_assault(victim,player)
+	check(crime.wanted and crime.evidence.size()==1 and crime.evidence[0].kind=="punch","conscious civilian assault records the victim's report")
+	check(crime.response_pending,"civilian report queues police dispatch")
+	crime.restore_crime_state({})
+	victim.set_meta("last_hit_kind","murder")
+	crime.report_assault(victim,player)
+	check(not crime.wanted and crime.evidence.is_empty(),"unwitnessed civilian murder does not identify the killer")
+	check(crime.unidentified_scenes.size()==1 and crime.unidentified_scenes[0].anonymous,"unwitnessed civilian murder creates an investigation scene")
+	victim.set_meta("dead",true)
+	var anonymous:Dictionary=crime.export_crime_state();crime.restore_crime_state(anonymous)
+	check(crime.unidentified_scenes.size()==1 and not crime.wanted,"civilian investigation survives state restore without invented stars")
+	victim.set_meta("dead",false);victim.remove_meta("crime_scene_queued")
+	var witness:=Probe.new();world.add_child(witness);witness.position=Vector3(0,0,-3);witness.add_to_group("combat_actors")
+	await sync()
+	crime.report_assault(victim,player)
+	check(crime.wanted and crime.evidence.size()==1 and crime.evidence[0].kind=="murder","independent witness records civilian murder")
+	var saved:Dictionary=crime.export_crime_state();crime.restore_crime_state({});crime.restore_crime_state(saved)
+	check(crime.wanted_level==1 and crime.evidence.size()==1 and crime.response_pending,"civilian crime record and response survive state restore")
 
 func boarding_checks() -> void:
 	var previous := current_scene

@@ -39,7 +39,7 @@ func run() -> void:
 	var world: Node3D = current_scene
 	var actor: CharacterBody3D = world.get_node("Player")
 	var idle: Node = actor.get_node("LongIdle")
-	check(idle.look_after == 45 and idle.scratch_after == 58 and idle.sit_after == 120,"Normal world player contains configured idle routine")
+	check(idle.look_after == 20 and idle.scratch_after == 32 and idle.sit_after == 60 and idle.fade_after == 60,"Normal world player contains configured idle routine")
 	var opening: Node = world.get_node_or_null("OpeningSequence")
 	if opening != null and opening.state != "done":
 		check(not idle.eligible(),"Opening suppresses idle")
@@ -73,7 +73,7 @@ func run() -> void:
 	if supported:
 		idle.set_process_input(false) # Automated fixture is not affected by real mouse activity.
 		idle.idle_ui.set_process_input(false)
-		for beat in [{"time":45.0,"name":"look"},{"time":58.0,"name":"scratch"},{"time":70.0,"name":"clothes"},{"time":95.0,"name":"stretch"}]:
+		for beat in [{"time":idle.look_after,"name":"look"},{"time":idle.scratch_after,"name":"scratch"},{"time":idle.clothes_after,"name":"clothes"},{"time":idle.stretch_after,"name":"stretch"}]:
 			idle.cancel(true)
 			idle.elapsed = beat.time-.02
 			for i in 6: await physics_frame
@@ -81,7 +81,7 @@ func run() -> void:
 			for i in 20: await process_frame
 			check(visual.motion_tree.ambient_action == beat.name and visual.motion_tree.ambient_blend > .9,"World AnimationTree renders "+beat.name)
 			await create_timer(idle.ui_fade_seconds*idle.idle_ui.opacity+.1).timeout
-			check(idle.idle_ui.opacity < .01,"World gameplay HUD fades during "+beat.name)
+			check(idle.idle_ui.opacity == 1,"World gameplay HUD remains visible during "+beat.name)
 			check(not idle.idle_ui.layers.has(world.get_node("GameMenu")),"Idle fade excludes pause-menu canvas")
 			await capture(beat.name)
 			if beat.name == "look":
@@ -102,12 +102,29 @@ func run() -> void:
 				idle.idle_ui.set_process_input(false)
 				await process_frame
 				check(not paused and idle.idle_ui.opacity == 1,"Returning from pause retains restored gameplay UI")
+				menu.open()
+				menu.select_tab("game")
+				var photo_button: Button
+				for button in menu.column.find_children("*", "Button", true, false):
+					if button.text.begins_with("Photo mode"):
+						photo_button = button
+						break
+				check(photo_button != null,"Pause Journey page exposes Photo Mode")
+				if photo_button != null:
+					photo_button.pressed.emit()
+					var photo: Node = idle.get_node("PhotoMode")
+					check(photo.active and paused and photo.camera.current and not menu.overlay.visible,"Pause menu enters photo mode without retaining its overlay")
+					photo.close()
+					check(not paused and idle.idle_ui.opacity == 1,"Photo mode releases pause and restores UI")
+				else:
+					menu.close()
 		idle.cancel(true)
 		idle.elapsed = idle.sit_after
 		for i in 400:
 			await process_frame
 			if idle.seat >= 1.0: break
 		check(idle.seat >= 1.0,"World player completes supported ground entry")
+		check(idle.idle_ui.opacity < .01,"World gameplay HUD fades after one minute")
 		await capture("sit")
 		check(root.get_node("SaveManager").save_game(world,1),"Normal save succeeds while seated")
 		var permissions: Node = actor.get_node("ActionPermissions")

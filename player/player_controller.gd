@@ -505,7 +505,12 @@ func react_to_hostile_defeat(victim: Node3D) -> void:
 
 func _move_with_fall_damage() -> void:
 	var landing_speed := -velocity.y if not is_on_floor() else 0.0
+	var incoming := velocity
 	move_and_slide()
+	if get_slide_collision_count() > 0:
+		var awareness := get_parent().get_node_or_null("CivilianAwareness")
+		if awareness != null:
+			awareness.player_contacts(self, incoming)
 	if is_on_floor() and landing_speed > 9.0 and not is_swimming and not get_meta("climbing",false) and (get_meta("mounted_vehicle") if has_meta("mounted_vehicle") else null) == null:
 		take_damage(MAX_HEALTH if landing_speed >= 15.3 else (landing_speed - 9.0) * 7.0)
 	elif is_on_floor() and landing_speed >= 7.0 and not is_swimming and not get_meta("climbing",false) and get_meta("mounted_vehicle", false) in [null, false]:

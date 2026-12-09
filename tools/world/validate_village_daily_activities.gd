@@ -36,6 +36,25 @@ func run()->void:
   if person.animation_tree==null:errors.append(person.name+": missing personal tree")
   if not person.global_position.is_finite():errors.append(person.name+": invalid transform")
   if person.body_collider.collision_layer!=1:errors.append(person.name+": not solid")
+ var shade_near_bench:=false
+ for shade:Node3D in get_nodes_in_group("bhairavpur_shade_tree"):
+  if Vector2(shade.global_position.x,shade.global_position.z).distance_to(Vector2(-294,235))<2.0:shade_near_bench=true
+ if not shade_near_bench:errors.append("well bench shade tree missing")
+ if manager.shaded_pair.size()!=2:
+  errors.append("expected one linked seated pair")
+ else:
+  var first:Node=manager.shaded_pair[0]
+  var second:Node=manager.shaded_pair[1]
+  var before:float=first.elapsed
+  for segment in [1.0,5.0]:
+   first.elapsed=segment
+   first.tick(.0)
+   second.tick(.0)
+   var first_role: String=first.actor.get_meta("bench_conversation_role","")
+   var second_role: String=second.actor.get_meta("bench_conversation_role","")
+   if first_role!=("speaker" if segment<4.0 else "listener") or second_role!=("listener" if segment<4.0 else "speaker"):
+    errors.append("bench speaker and listener do not alternate")
+  first.elapsed=before
  if max_hand>.025:errors.append("work palm target exceeds 25 mm")
  if manager.owned_horse==null or manager.owned_horse.get_meta("owner","")!="Arjun":errors.append("Arjun home horse missing")
  for step in 400:
@@ -45,6 +64,20 @@ func run()->void:
  for index in [4,5]:
   if manager.residents[index].get_meta("water_draws",0)<1:errors.append("well users do not alternate completed draws")
  if max_hand>.025 and not errors.has("work palm target exceeds 25 mm"):errors.append("work palm target exceeds 25 mm")
+ var laundry:Node=manager.residents[11].get_node("DailyActivity")
+ var initial_trips:int=laundry.trips
+ var collected:=false
+ var laundry_hand:=0.0
+ for step in 1600:
+  laundry.tick(.1)
+  laundry_hand=maxf(laundry_hand,laundry.hand_error)
+  if laundry.returning and laundry.basket_load.visible:collected=true
+  if laundry.trips>initial_trips:break
+  if step%5==0:await physics_frame
+ if not collected or laundry.trips<=initial_trips or laundry.basket_load.visible:
+  errors.append("laundry errand did not complete pickup and drop-off")
+ if laundry_hand>.025:errors.append("basket palm target exceeds 25 mm")
+ print("LAUNDRY_ERRAND collected=",collected," delivered=",laundry.trips-initial_trips," hand_error=",laundry_hand," at=",laundry.actor.global_position," home=",laundry.home)
  var saved:Dictionary=manager.export_state()
  manager.restore_state(JSON.parse_string(JSON.stringify(saved)))
  var restored:Dictionary=manager.export_state()

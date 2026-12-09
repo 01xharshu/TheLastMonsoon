@@ -20,6 +20,9 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	var startup_task := Startup.begin("World")
 	$Landscape/DistantTerrain_NoCollision.hide()
+	var rain := preload("res://world/suryagarh/wind_rain.gd").new()
+	rain.name = "WindRain"
+	add_child(rain)
 	add_child(preload("res://world/suryagarh/world_districts.gd").new())
 	await Startup.wait_others(self, startup_task)
 	# Default budget: 8 GB total device memory, 720p; measured validation in docs/world.

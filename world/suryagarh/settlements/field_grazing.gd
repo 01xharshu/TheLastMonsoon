@@ -4,7 +4,7 @@ signal built
 const Grazer=preload("res://animals/field_grazer.gd")
 const Terrain=preload("res://world/suryagarh/tree_trunk_collision.gd")
 const Density=preload("res://world/suryagarh/settlements/countryside_density.gd")
-const CENTERS=[Vector2(-690,185),Vector2(-690,285),Vector2(-600,365)]
+const CENTERS=[Vector2(-550,216),Vector2(-690,285),Vector2(-600,365)]
 var layout=preload("res://world/suryagarh/landscape_layout.gd").new()
 var animals:Array[CharacterBody3D]=[]
 var exclusions:Array[RID]=[]
@@ -52,7 +52,8 @@ func prepare()->void:
    var point:=Vector3(CENTERS[herd].x,0,CENTERS[herd].y)
    var found:=false
    for attempt in 64:
-    point=Vector3(CENTERS[herd].x+float(attempt%8)*2-7,0,CENTERS[herd].y+float(attempt/8)*2-7)
+    var patch:=posmod(attempt+slot*21,64)
+    point=Vector3(CENTERS[herd].x+float(patch%8)*2-7,0,CENTERS[herd].y+float(patch/8)*2-7)
     point.y=ground(point)
     if allowed(point):found=true;break
    if not found:push_warning("GRAZING pasture slot obstructed "+str(herd)+":"+str(slot));continue

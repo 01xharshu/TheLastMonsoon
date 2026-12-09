@@ -5,6 +5,8 @@ const Props = preload("res://world/suryagarh/settlements/activity_props.gd")
 const REPAIR_MODEL := "res://characters/npcs/activity_people/cartmaker.glb"
 const REPAIR_SOURCE := "res://WorkingAssets/NPCs/occupation_wardrobe/artisan/cartmaker_repair_workwear.blend"
 const Budget = preload("res://systems/simulation_budget.gd")
+const CART_WORK_CYCLE := 16.0
+const CART_CLEAN_START := 10.0
 var layout := preload("res://world/suryagarh/landscape_layout.gd").new()
 var workers: Array[Node3D] = []
 var records: Array[Dictionary] = []
@@ -60,6 +62,10 @@ func spawn_worker(index: int, settlement: Node, appearance: PackedScene = null) 
 		Props.cylinder(mallet,"WoodenHandle",Vector3.ZERO,.018,.30,Props.material(Color(.31,.21,.10)))
 		Props.box(mallet,"MalletHead",Vector3(0,.14,0),Vector3(.16,.075,.08),Props.material(Color(.28,.17,.08)))
 		record.tool=mallet
+		var cloth := Props.box(actor, "WheelWipingCloth", Vector3.ZERO,
+			Vector3(.13, .13, .14), Props.material(Color(.63, .51, .35)))
+		cloth.hide()
+		record.cloth = cloth
 		actor.seat_height = .45 if fitted_repair else .27
 		if fitted_repair:
 			actor.global_position += cart.global_basis.x * .02
@@ -118,6 +124,7 @@ func _physics_process(delta: float) -> void:
 			if interrupted:
 				# Leave the repair tool on the cart before the worker escapes.
 				tool.top_level=true;tool.global_transform=record.cart.global_transform*Transform3D(Basis.IDENTITY,Vector3(.55,.82,0))
+				record.cloth.hide()
 			else:tool.top_level=false
 		if actor.get_meta("dead",false) or actor.get_meta("knocked_out",false) or actor.get_meta("civilian_reacting",false):continue
 		if clock!=null and clock.clock_paused:continue
@@ -133,22 +140,42 @@ func tick_worker(record: Dictionary, delta: float) -> void:
 	var actor: Node3D=record.actor
 	record.elapsed+=delta
 	if clock!=null and (clock.current_hour<6 or clock.current_hour>=18):
+		if record.job == 0:
+			record.tool.hide()
+			record.cloth.hide()
 		actor.perform("listen",delta)
 		actor.finish_contacts()
 		return
 	var time: float=record.elapsed
 	if record.job==0:
 		actor.perform("repair",delta)
-		record.tool.visible=actor.activity_age>=.8
+		var phase := fposmod(time, CART_WORK_CYCLE)
+		var cleaning := phase >= CART_CLEAN_START
+		record.tool.visible = actor.activity_age >= .8 and not cleaning
+		record.cloth.visible = actor.activity_age >= .8 and cleaning
 		if actor.activity_age<.8:actor.finish_contacts();return
 		var cart: Node3D=record.cart
 		var strike:=.5-.5*cos(time*TAU/1.4)
-		var target:=cart.to_global(Vector3(1.0,.56+.18*strike,.20))
-		actor.solve_hand_contact("r",target)
+		var target := Vector3(1.0, .56+.18*strike, .20)
+		if cleaning:
+			# Sweep back and forth along the reachable upper rim of the parked wheel.
+			var wheel: Node3D = cart.get_node("WheelRight")
+			var wipe_time := phase - CART_CLEAN_START
+			var angle := .47 * sin(wipe_time * TAU / 2.4)
+			var wipe_target := wheel.position + Vector3(.15, cos(angle) * .43, sin(angle) * .43)
+			var reach := smoothstep(0.0, .55, wipe_time) * (1.0 - smoothstep(5.45, 6.0, wipe_time))
+			target = target.lerp(wipe_target, reach)
+			actor.set_meta("activity", "clean_cart_wheel")
+		actor.solve_hand_contact("r",cart.to_global(target))
 		actor.solve_hand_contact("l",cart.to_global(Vector3(.88,.57,.40)))
 		actor.set_grip("r",.7);actor.set_grip("l",.3)
 		var tool: Node3D=record.tool
-		tool.global_position=actor.palm_world("r");tool.global_rotation=actor.global_rotation+Vector3(.5+.4*strike,0,.2)
+		if cleaning:
+			var cloth: Node3D = record.cloth
+			cloth.global_position = actor.palm_world("r") - cart.global_basis.x * .065
+			cloth.global_basis = cart.global_basis
+		else:
+			tool.global_position=actor.palm_world("r");tool.global_rotation=actor.global_rotation+Vector3(.5+.4*strike,0,.2)
 	elif record.job==1:
 		milk_step(record,delta)
 	else:

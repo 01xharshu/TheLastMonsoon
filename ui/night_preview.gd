@@ -3,16 +3,18 @@ extends SubViewportContainer
 const Lighting = preload("res://world/suryagarh/systems/sun_controller.gd")
 var environment: Environment
 var last_value := -1.0
+var viewport: SubViewport
 func _ready() -> void:
 	name = "NightPreview"
 	custom_minimum_size = Vector2(460,200)
 	stretch = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var viewport := SubViewport.new()
+	viewport = SubViewport.new()
 	viewport.size = Vector2i(460,200)
 	viewport.own_world_3d = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(viewport)
+	resized.connect(func(): viewport.render_target_update_mode = SubViewport.UPDATE_ONCE)
 	var scene := Node3D.new()
 	viewport.add_child(scene)
 	environment = Environment.new()
@@ -42,6 +44,7 @@ func _ready() -> void:
 	if not animations.is_empty() and animations[0].has_animation("idle"):
 		animations[0].play("idle")
 		animations[0].advance(0.0)
+		animations[0].pause()
 	var camera := Camera3D.new()
 	camera.position = Vector3(0,1.15,2.4)
 	scene.add_child(camera)
@@ -62,11 +65,9 @@ func _box(scene: Node3D, at: Vector3, dimensions: Vector3, color: Color) -> void
 	mesh.position = at
 	scene.add_child(mesh)
 
-func _process(_delta: float) -> void:
-	_update_brightness()
-
 func _update_brightness() -> void:
 	var value := float(get_node("/root/SaveManager").options.night_brightness)
 	if environment != null and value != last_value:
 		last_value = value
 		environment.ambient_light_energy = Lighting.night_ambient(value)
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

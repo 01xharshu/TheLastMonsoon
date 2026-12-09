@@ -47,6 +47,36 @@ POLICE_ASSAULTS = ("Do not strike an officer!", "Stop! You will answer for that!
 ASSAULT_REPLIES = ("I am sorry. I should not have done that.", "Stay out of my way.")
 
 
+PEER_TOPICS_EXTRA = (
+    ("Is the well busy this morning?", "It was when I passed. Give it a little while."),
+    ("Did the rain reach your fields?", "A little. The ground could still use more."),
+)
+PEER_PROFILES = (("male", "Ravi"), ("male_alt", "Aakash"),
+                 ("female", "Meera"), ("female_alt", "Sneha"))
+
+
+def extra_peer_pairs():
+    for index, lines in enumerate(PEER_TOPICS_EXTRA, start=2):
+        for profile, speaker in PEER_PROFILES:
+            for role, line in zip(("question", "answer"), lines):
+                yield f"context_peer_{profile}_{index}_{role}", speaker, line
+        for role, line in zip(("question", "answer"), lines):
+            yield f"context_mary_peer_female_{index}_{role}", "Mary", line
+
+
+LOCAL_ADVICE = (
+    "Anything I should know around here?",
+    "Keep to the main road after dark. The lanes are hard to see.",
+)
+
+
+def local_advice_pairs():
+    yield "context_arjun_ask_local", "Raghav", LOCAL_ADVICE[0]
+    for profile, speaker in PEER_PROFILES:
+        yield f"context_{profile}_local_advice", speaker, LOCAL_ADVICE[1]
+    yield "context_mary_female_local_advice", "Mary", LOCAL_ADVICE[1]
+
+
 def context_pairs():
     pairs = []
     for index, (hello, reply, farewell) in enumerate(EXCHANGES):
@@ -195,6 +225,8 @@ def main():
     parser.add_argument('--model', default='naklitechie/indic-parler-tts')
     parser.add_argument('--device', choices=('cpu', 'mps'), default='cpu')
     parser.add_argument("--arjun-callouts", action="store_true", help="Generate only the Raghav gameplay callouts.")
+    parser.add_argument("--peer-variety", action="store_true", help="Generate the additional street conversation takes only.")
+    parser.add_argument("--local-advice", action="store_true", help="Generate only the recorded local-advice interaction.")
     args = parser.parse_args()
     # Ensure a normal termination removes any unfinished output file.
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
@@ -214,6 +246,9 @@ def main():
     pairs = LINES + tuple((lesson_key(text), 'Ravi', text) for text in LESSONS) + context_pairs()
     if args.arjun_callouts:
         pairs = tuple((name, "Raghav", line) for name, (line, _) in ARJUN_CALLOUTS.items())
+    elif args.peer_variety or args.local_advice:
+        pairs = tuple(extra_peer_pairs() if args.peer_variety else ()) + tuple(
+            local_advice_pairs() if args.local_advice else ())
     for name, speaker, text in pairs:
         target = OUTPUT / (name + '.wav')
         if target.exists():

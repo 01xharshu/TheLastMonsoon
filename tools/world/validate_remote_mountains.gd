@@ -26,6 +26,27 @@ func run()->void:
  check(cleared,"walking centerline has full grass clearance along entire trail")
  check(region.verge_roots.size()>1500,"long mountain grass remains on natural verges")
  check(region.find_children("*","MeshInstance3D",true,false).filter(func(node:Node)->bool:return node.get_meta("period_roof_board",false)).size()>=30 and region.find_children("WeatheredTimberRoof*","MeshInstance3D",true,false).is_empty(),"refuge uses pitched split-timber roof rather than slab silhouette")
+ var ridge_visibility_valid := true
+ for layer in 2:
+  var ridge := region.get_node_or_null("NorthernRidge%d"%layer) as MeshInstance3D
+  if ridge == null:
+   ridge_visibility_valid = false
+   continue
+  var distance: float = ridge.global_position.distance_to(region.refuge_site)
+  ridge_visibility_valid = ridge_visibility_valid and distance < ridge.visibility_range_end-ridge.visibility_range_end_margin
+  ridge_visibility_valid = ridge_visibility_valid and ridge.get_child_count() == 0
+ check(ridge_visibility_valid,"both scenic ridges cover the refuge without adding collision")
+ var meadow := region.get_node("RefugeMeadow")
+ var flower_batch: MultiMeshInstance3D = meadow.get_node("VioletWildflowers")
+ check(flower_batch.multimesh.instance_count >= 60 and meadow.get_child_count() == 2,"refuge meadow uses two populated static render batches")
+ var meadow_clear := true
+ for batch: MultiMeshInstance3D in meadow.get_children():
+  for index in batch.multimesh.instance_count:
+   var root_point := batch.multimesh.get_instance_transform(index).origin
+   for sample: Vector3 in region.route:
+    if Vector2(sample.x-root_point.x,sample.z-root_point.z).length_squared()<4.84:
+     meadow_clear = false
+ check(meadow_clear,"meadow planting leaves the surveyed trail and ramp open")
  var missing:=0;var blocked:=0;var steep:=0;var length:=0.0
  var exclude: Array[RID]=Terrain.terrain_exclusions(world)
  var capsule:=CapsuleShape3D.new();capsule.radius=.35;capsule.height=1.6
@@ -102,6 +123,14 @@ func run()->void:
  print("REMOTE MOUNTAINS samples=",region.route.size()," length=",length," missing=",missing," blocked=",blocked," steep=",steep)
  if OS.get_environment("TLM_TUTORIAL_OUTPUT")!="":
   var camera:=Camera3D.new();world.add_child(camera);camera.far=1800
+  camera.make_current()
+  for offset: Vector2 in [Vector2(14,9),Vector2(6,13),Vector2(11,-13)]:
+   var eye: Vector3 = region.surface(Vector2(refuge.x,refuge.z)+offset)+Vector3.UP*1.75
+   camera.global_position = eye
+   camera.look_at(refuge+Vector3.UP*2.1+Vector3(-6,0,1) if offset.y<0 else refuge+Vector3(3,2.2,-5))
+   for frame in 6:await process_frame
+   RenderingServer.force_draw(false)
+   root.get_texture().get_image().save_png(OS.get_environment("TLM_TUTORIAL_OUTPUT")+"/mountain_meadow_%d.png"%int(offset.x))
   for label in ["ridge","summit","refuge","crags","path","vessels"]:
    var at: Vector3=region.surface({"ridge":Vector2(570,-440),"summit":Vector2(1000,-700),"refuge":Vector2(968,-930),"vessels":Vector2(968,-930),"crags":Vector2(860,-820),"path":Vector2(region.route[int(region.route.size()/2)].x,region.route[int(region.route.size()/2)].z)}[label])
    camera.position=at+Vector3(-55,30,35) if label=="crags" else at+Vector3(8,6,-10) if label=="refuge" else at+Vector3(35,24,35);if label=="path":
@@ -112,7 +141,7 @@ func run()->void:
     camera.position=bench.global_position+Vector3(.65,1.05,-1.4);camera.look_at(bench.global_position+Vector3(-.95,.03,0))
    else:camera.look_at(at)
    camera.make_current()
-   await RenderingServer.frame_post_draw
+   RenderingServer.force_draw(false)
    root.get_texture().get_image().save_png(OS.get_environment("TLM_TUTORIAL_OUTPUT")+"/mountain_"+label+".png")
   print("MOUNTAIN REVIEW READY")
   var deadline:=Time.get_ticks_msec()+45000

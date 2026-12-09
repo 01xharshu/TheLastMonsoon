@@ -360,7 +360,7 @@ func _crop_mesh() -> ArrayMesh:
 	return surface.commit()
 
 func _build_shade_trees() -> void:
-	for p: Vector2 in [Vector2(-356,219),Vector2(-274,274),Vector2(-394,227),Vector2(-260,300),Vector2(-332,182),Vector2(-343,287)]:
+	for p: Vector2 in [Vector2(-356,219),Vector2(-274,274),Vector2(-394,227),Vector2(-260,300),Vector2(-332,182),Vector2(-343,287),Vector2(-294,233.5)]:
 		var tree := _root("BhairavpurShadeTree%d"%settlement.get_tree().get_nodes_in_group("bhairavpur_shade_tree").size(),p)
 		tree.add_to_group("bhairavpur_shade_tree")
 		tree.add_child(MangoTree.instantiate())

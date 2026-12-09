@@ -10,7 +10,6 @@ var near: Array[Node3D] = []
 var faces := {}
 var mesh_cache := {}
 var last_incident := {}
-var last_velocity := Vector3.ZERO
 var activity_observers: Array[Node] = []
 
 func _ready() -> void:
@@ -50,17 +49,21 @@ func _process(delta: float) -> void:
 		var expr: RefCounted=faces[key]
 		expr.apply(fear,0,.65 if actor.get_meta("social_tone","")=="argument" else 0.0,Expressions.speech_weight(fposmod(age,8.0),8.0) if speaking else 0.0,Expressions.blink_weight(age,float(key%13)*.37),float(actor.get_meta("social_warmth",0.0)) if fear<=0 else 0.0)
 
-func _physics_process(_delta: float) -> void:
-	# Only actual contact results are inspected at physics cadence; sight and
-	# population scans keep their bounded schedule above.
-	if not is_instance_valid(viewer) or not viewer is CharacterBody3D:return
-	for index in viewer.get_slide_collision_count():
-		var hit: Object=viewer.get_slide_collision(index).get_collider()
-		if hit is Node and hit.get_parent() is Node3D:
-			var actor: Node3D=hit.get_parent()
-			var reaction:=actor.get_node_or_null("CivilianReaction")
-			if reaction!=null:reaction.impact(last_velocity.length(),viewer)
-	last_velocity=viewer.velocity
+func player_contacts(player: CharacterBody3D, incoming: Vector3) -> void:
+	if player != viewer:
+		return
+	for index in player.get_slide_collision_count():
+		var contact := player.get_slide_collision(index)
+		var hit := contact.get_collider() as Node
+		if hit == null:
+			continue
+		var reaction := hit.get_parent().get_node_or_null("CivilianReaction") if hit.get_parent() != null else null
+		if reaction == null:
+			continue
+		var relative := incoming - contact.get_collider_velocity()
+		relative.y = 0.0
+		var closing_speed := -relative.dot(contact.get_normal())
+		reaction.impact(closing_speed, player)
 
 func configure_face(actor: Node3D) -> RefCounted:
 	var expr:=Expressions.new()

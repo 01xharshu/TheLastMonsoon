@@ -17,8 +17,8 @@ var original_boarding_physics := true
 var original_wheels: Array[Vector3] = []
 var age := 0.0
 var active := false
-var wheel_camera_position := Vector3.ZERO
-var wheel_camera_target := Vector3.ZERO
+var roadside_camera_position := Vector3.ZERO
+var roadside_camera_target := Vector3.ZERO
 var footfall_age := 0.0
 var gathering_sound: AudioStreamPlayer3D
 var gathering_voice: AudioStreamPlayer3D
@@ -50,9 +50,9 @@ func begin(sequence: Node3D) -> bool:
 	cart.boarding.speed = SPEED
 	age = 0.0
 	active = true
-	var wheel_at := position_at(13.0)+Vector3(1.05,.68,-2.55)
-	wheel_camera_position = wheel_at+Vector3(2.15,.22,-1.4)
-	wheel_camera_target = wheel_at+Vector3(-.7,.18,2.4)
+	var road := position_at(14.2)
+	roadside_camera_position = road+Vector3(6.4,1.75,-1.55)
+	roadside_camera_target = road+Vector3(0,1.28,-1.55)
 	gathering_sound = AudioStreamPlayer3D.new()
 	gathering_sound.name = "OpeningGatheringFireAudio"
 	gathering_sound.stream = preload("res://systems/audio_edges.gd").prepare(preload("res://audio/ambience/fire.wav"))
@@ -115,16 +115,20 @@ func update(delta: float) -> void:
 		opening.camera.look_at(Vector3(-266,at.y+.6,at.z+11))
 		opening.shade.color = Color(0,0,0,maxf(1.0-smoothstep(0.0,1.2,age),smoothstep(6.6,7.8,age)))
 	elif age<13.0:
-		opening.camera.fov=45.0
-		opening.camera.global_position=cart.to_global(Vector3(2.5,2.7,.15))
-		opening.camera.look_at(cart.to_global(Vector3(0,2.25,1.70)))
-		opening.shade.color=Color(0,0,0,1.0-smoothstep(8.15,9.1,age))
+		var seat: Node3D = cart.seat_sockets["CoachmanSeat"]
+		var eye := seat.global_position+Vector3.UP*.67
+		if is_instance_valid(cart.driver) and cart.driver._skeleton!=null:
+			eye=preload("res://story/dialogue_camera.gd").eye(cart.driver)
+		opening.camera.fov=44.0
+		opening.camera.global_position=eye+cart.global_basis*Vector3(-1.12,.04,-1.35)
+		opening.camera.look_at(eye-Vector3.UP*.25)
+		opening.shade.color=Color(0,0,0,1.0-smoothstep(8.0,8.45,age))
 	else:
-		# Camera holds in world space while the cart advances out of its foreground.
+		# Hold the roadside frame until the oxen, passengers and tail of the cart pass.
 		opening.camera.fov = 48.0
-		opening.camera.global_position = wheel_camera_position
-		opening.camera.look_at(wheel_camera_target)
-		opening.shade.color = Color(0,0,0,maxf(1.0-smoothstep(8.15,9.1,age),smoothstep(20.5,22.8,age)))
+		opening.camera.global_position = roadside_camera_position
+		opening.camera.look_at(roadside_camera_target)
+		opening.shade.color = Color(0,0,0,smoothstep(20.5,22.8,age))
 	opening.score.volume_db = lerpf(-14.0,-24.0,smoothstep(0,3,age))
 	if gathering_sound != null and not gathering_sound.playing and age < 20.5: gathering_sound.play()
 

@@ -107,7 +107,9 @@ func report_assault(victim: Node3D, attacker: Node = null) -> void:
 	var mission=get_parent().get_node_or_null("ConsignmentStory")
 	if mission!=null and mission.stage=="chase" and victim in mission.riders and preload("res://story/rear_passenger_combat.gd").allowed(player):return
 	if attacker == null: attacker= victim.get_meta("last_attacker",null)
-	if attacker!=player or victim.get_meta("combat_faction","indian") not in ["british","police"]: return
+	# Accepted civilian hits reach this same observer as uniformed victims.
+	# Damage/story permissions stay with Vitality; faction must not erase crimes.
+	if attacker!=player or victim.get_meta("combat_faction","indian") not in ["indian","british","police"]: return
 	var kind: String = victim.get_meta("last_hit_kind","weapon")
 	var severity := 10 if kind=="murder" and victim.get_meta("combat_faction","")=="police" else 5 if kind not in ["punch","kick","takedown"] else 2
 	var witnesses := incident_witnesses(victim.global_position,victim,kind!="murder")

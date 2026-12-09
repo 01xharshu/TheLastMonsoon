@@ -170,7 +170,13 @@ func _capsules() -> Array[Vector4]:
 	var spheres: Array[Vector4]=[]
 	for side in ["l","r"]:
 		var hip := _point("thigh_"+side);var knee := _point("calf_"+side);var ankle := _point("foot_"+side)
-		for pair in [[hip,knee,float(DIMENSIONS.thigh_radius)],[knee,ankle,float(DIMENSIONS.calf_radius)],[ankle,ankle+Vector3(0,-.025,-.16),float(DIMENSIONS.foot_radius)]]:
+		var toe_offset:=Vector3(0,-.025,-.16)
+		if run_foot_support:
+			# Street imports face +Z. Follow the posed foot through each stride.
+			var foot_bone:=rig.find_bone("foot_"+side)
+			var foot_rotation:=rig.get_bone_global_pose(foot_bone).basis*rig.get_bone_global_rest(foot_bone).basis.inverse()
+			toe_offset=actor.global_basis.inverse()*rig.global_basis*foot_rotation*Vector3(0,-.025,.16)
+		for pair in [[hip,knee,float(DIMENSIONS.thigh_radius)],[knee,ankle,float(DIMENSIONS.calf_radius)],[ankle,ankle+toe_offset,float(DIMENSIONS.foot_radius)]]:
 			for step in 9:
 				var point: Vector3=Vector3(pair[0]).lerp(Vector3(pair[1]),float(step)/8.0)
 				spheres.append(Vector4(point.x,point.y,point.z,float(pair[2])))

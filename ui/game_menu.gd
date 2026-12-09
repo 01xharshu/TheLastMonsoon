@@ -131,6 +131,7 @@ func _hide_gameplay_ui(node: Node) -> void:
 # ── Input ────────────────────────────────────────────────────
 func _input(event: InputEvent) -> void:
 	var inspection_actor:=world.get_node_or_null("Player")
+	if inspection_actor != null and inspection_actor.get_meta("photo_mode_open", false): return
 	if inspection_actor!=null and (inspection_actor.get_meta("weapon_inspection_open",false) or inspection_actor.get_meta("rifle_lesson",false)):return
 	if world.get_node("Player").health <= 0.0 or world.get_node("Player").get_meta("provision_shop_open", false): return
 	if overlay.visible and page=="settings" and (event.is_action_pressed("pause") or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_B)):
@@ -177,6 +178,10 @@ func show_main() -> void:
 	var resume: Button = Style.button("Resume", func(): close())
 	column.add_child(resume)
 	_focus_resume.call_deferred(resume)
+	column.add_child(Style.button("Photo mode · F6", func():
+		close()
+		world.get_node("Player/LongIdle/PhotoMode").begin()
+	))
 
 	column.add_child(Style.button("Save Game", func(): show_slots(true)))
 	column.add_child(Style.button("Load Game", func(): show_slots(false)))

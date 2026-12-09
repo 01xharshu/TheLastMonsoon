@@ -20,6 +20,8 @@ func run() -> void:
 	var fort:Node3D=world.get_node("OldFort")
 	var player:CharacterBody3D=world.get_node("Player")
 	var gate:Node3D=fort.get_node("Architecture/OuterFortGate")
+	var camp := fort.get_node_or_null("HideoutCanvasCourt")
+	check(camp != null and camp.find_children("SaggingCanvas","MeshInstance3D",true,false).size() == 2,"embedded hideout has two flanking canvas shelters")
 	check(gate.has_node("DeepStoneGateVault"),"outer wall has a physical deep stone entry")
 	var outside:=ground_point(world,fort,Vector2(11.5,94.0))
 	var yard:=ground_point(world,fort,Vector2(0,8.0))
@@ -56,6 +58,7 @@ func run() -> void:
 			"inside":[Vector2(0,67),Vector2(0,53),1.72,2.2],
 			"gallery":[Vector2(-2,73),Vector2(-32,73),1.65,1.7],
 			"chamber":[Vector2(-8,73),Vector2(-8,65.5),1.65,1.6],
+			"canvas_court":[Vector2(-2,42),Vector2(15,33),1.75,1.55],
 		}
 		for label:String in views:
 			var view:Array=views[label]
@@ -63,7 +66,7 @@ func run() -> void:
 			camera.look_at(ground_point(world,fort,view[1])+Vector3.UP*float(view[3]))
 			for frame in 4:
 				await process_frame
-			await RenderingServer.frame_post_draw
+			RenderingServer.force_draw(false)
 			root.get_texture().get_image().save_png(OS.get_environment("TLM_TUTORIAL_OUTPUT").path_join("fort_entry_"+label+".png"))
 		print("HIDEOUT ENVIRONMENT ENTRY REVIEW READY")
 		var deadline:=Time.get_ticks_msec()+55000

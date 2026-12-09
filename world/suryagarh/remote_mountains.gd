@@ -51,6 +51,8 @@ func _ready()->void:
  build_refuge(refuge)
  build_rocks()
  build_verge_grass()
+ build_refuge_meadow()
+ build_northern_ridges()
  apply_walk_clearance()
  ready_for_exploration=true
  print("REMOTE MOUNTAINS READY | ",route.size()," terrain-rooted trail samples | five landmarks")
@@ -219,6 +221,131 @@ func build_verge_grass()->void:
   var batch:=MultiMeshInstance3D.new();batch.name="GrassMountainVerge";var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=grass;mm.instance_count=tiles[key].size()
   for i in mm.instance_count:mm.set_instance_transform(i,tiles[key][i])
   batch.multimesh=mm;batch.visibility_range_end=75;batch.visibility_range_end_margin=12;batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(batch)
+
+# The meadow frames the established shelter with rooted plant groups. Keep
+# flowers and extra grasses off the walked approach and clear of the plinth.
+func build_refuge_meadow() -> void:
+ var meadow := Node3D.new()
+ meadow.name = "RefugeMeadow"
+ add_child(meadow)
+ var rng := RandomNumberGenerator.new()
+ rng.seed = 18571206
+ var flowers: Array[Transform3D] = []
+ var grasses: Array[Transform3D] = []
+ var anchors := [Vector2(-7,-4),Vector2(8,-5),Vector2(13,0),Vector2(-12,3),Vector2(9,8),Vector2(-8,-12)]
+ for anchor: Vector2 in anchors:
+  for i in 75:
+   var offset := anchor + Vector2.from_angle(rng.randf()*TAU)*sqrt(rng.randf())*4.6
+   if absf(offset.x)<3.6 and absf(offset.y)<9.0:continue
+   var point := Vector2(refuge_site.x,refuge_site.z)+offset
+   var beside_trail := false
+   for index in range(maxi(0,route.size()-100),route.size()):
+    var sample := route[index]
+    if point.distance_squared_to(Vector2(sample.x,sample.z))<4.84:
+     beside_trail=true
+     break
+   if beside_trail or public_clearance(point)<5.0:continue
+   var root_point := surface(point)
+   var size := rng.randf_range(.72,1.32)
+   var basis := Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size)
+   grasses.append(Transform3D(basis.scaled(Vector3(1.3,2.3,1.3)),root_point))
+   if i%3==0:flowers.append(Transform3D(basis,root_point))
+ meadow_batch(meadow,"MeadowGrass",preload("res://world/suryagarh/grass_blades.gd").make_mesh(),grasses)
+ meadow_batch(meadow,"VioletWildflowers",meadow_flowers(),flowers)
+
+func meadow_batch(parent: Node3D,label: String,mesh: Mesh,roots: Array[Transform3D]) -> void:
+ var scatter := MultiMesh.new()
+ scatter.transform_format = MultiMesh.TRANSFORM_3D
+ scatter.mesh = mesh
+ scatter.instance_count = roots.size()
+ for index in roots.size():scatter.set_instance_transform(index,roots[index])
+ var batch := MultiMeshInstance3D.new()
+ batch.name = label
+ batch.multimesh = scatter
+ batch.visibility_range_end = 85.0
+ batch.visibility_range_end_margin = 12.0
+ batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ parent.add_child(batch)
+
+func meadow_flowers() -> ArrayMesh:
+ var tool := SurfaceTool.new()
+ tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+ for stem in 4:
+  var base := Vector3(cos(stem*2.4)*.12,0,sin(stem*2.4)*.12)
+  var height := .36+.055*stem
+  var tip := base+Vector3(.05,height,.02)
+  for axis in [Vector3.RIGHT,Vector3.BACK]:
+   tool.set_color(Color(.23,.32,.12))
+   for vertex in [base-axis*.009,base+axis*.009,tip]:tool.add_vertex(vertex)
+  for tier in 6:
+   var center := base.lerp(tip,.56+float(tier)*.077)
+   var width := lerpf(.045,.018,float(tier)/5.0)
+   for petal in 3:
+    var side := Vector3(cos(petal*TAU/3.0+tier),0,sin(petal*TAU/3.0+tier))
+    tool.set_color(Color(.44,.29,.62).lerp(Color(.64,.44,.73),float(tier)/6.0))
+    for vertex in [center+Vector3.DOWN*.026,center+side*width,center+Vector3.UP*.025]:tool.add_vertex(vertex)
+ tool.generate_normals()
+ var cloth := StandardMaterial3D.new()
+ cloth.vertex_color_use_as_albedo = true
+ cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+ cloth.roughness = .88
+ tool.set_material(cloth)
+ return tool.commit()
+
+# Beyond the playable terrain edge: one low-poly landform per depth plane.
+# The world sky keeps ownership of lighting and fog through the day.
+func build_northern_ridges() -> void:
+ var noise := FastNoiseLite.new()
+ noise.seed = 1857
+ noise.frequency = .012
+ var rock := StandardMaterial3D.new()
+ rock.vertex_color_use_as_albedo = true
+ rock.albedo_color = Color(.54,.62,.65)
+ rock.albedo_texture = preload("res://environment/forest/assets/textures/rock_albedo.jpg")
+ rock.uv1_triplanar = true
+ rock.uv1_world_triplanar = true
+ rock.uv1_scale = Vector3.ONE * .035
+ rock.roughness = .96
+ for layer in 2:
+  var center := Vector3(935.0-float(layer)*95.0,0.0,-Layout.HALF-295.0-float(layer)*405.0)
+  var points := PackedVector3Array()
+  var colors := PackedColorArray()
+  const WIDTH := 58
+  const DEPTH := 17
+  for row in DEPTH:
+   var depth := float(row)/float(DEPTH-1)
+   for column in WIDTH:
+    var across := float(column)/float(WIDTH-1)
+    var x := 210.0+across*1450.0-float(layer)*95.0
+    var z := -Layout.HALF-100.0-depth*390.0-float(layer)*405.0
+    var flank := sin(depth*PI)*sin(across*PI)
+    var peaks := pow(absf(sin(across*13.0+float(layer)*2.1)),1.6)
+    var broken := noise.get_noise_2d(x,z)
+    var elevation := -20.0+flank*(66.0+peaks*(116.0+float(layer)*122.0)+broken*81.0)
+    points.append(Vector3(x,elevation,z)-center)
+    var tint := Color(.33,.36,.36).lerp(Color(.48,.49,.47),clampf(.48+broken,0.0,1.0))
+    if layer==1:
+     tint = tint.lerp(Color(.76,.77,.73),smoothstep(189.0,241.0,elevation+broken*35.0)*.72)
+    colors.append(tint)
+  var tool := SurfaceTool.new()
+  tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+  for row in DEPTH-1:
+   for column in WIDTH-1:
+    var i := row*WIDTH+column
+    for index in [i,i+WIDTH,i+1,i+1,i+WIDTH,i+WIDTH+1]:
+     tool.set_color(colors[index])
+     tool.add_vertex(points[index])
+  tool.generate_normals()
+  tool.index()
+  var ridge := MeshInstance3D.new()
+  ridge.name = "NorthernRidge%d"%layer
+  ridge.mesh = tool.commit()
+  ridge.position = center
+  ridge.visibility_range_end = 1150.0 + float(layer)*400.0
+  ridge.visibility_range_end_margin = 90.0
+  ridge.material_override = rock
+  ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  add_child(ridge)
 
 func apply_walk_clearance()->void:
  var walk_line:Array[Vector3]=route.duplicate()

@@ -57,9 +57,17 @@ func request(id: String) -> bool:
    stage = "notice"
    director.say("Sensitive subject: an adult woman has survived sexual violence. Nothing is shown. Read her brief, non-graphic letter, or skip directly to arranging protection. Both choices keep the mission available.")
   "uniform_read", "uniform_skip":
+   if id == "uniform_read":
+    var reader: Control = director.player.get_node("UI/IdentityScroll")
+    if not reader.open_documents([{
+     "title": "A private letter",
+     "body": "A soldier assaulted me and threatened my household if I spoke. I want safety first. Ask the witness about the threats, but do not carry my name through the village. I will decide whether to complain.",
+    }]):
+     return false
+   else:
+    director.say("Chacha: She asks for a safe place and a watch against threats. Speak to the sheltered witness about the patrol; do not ask her to repeat her account.")
    skipped_details = id == "uniform_skip"
    stage = "witness"
-   director.say("Chacha: She asks for a safe place and a watch against threats. Speak to the sheltered witness about the patrol; do not ask her to repeat her account." if skipped_details else "Her letter: A soldier assaulted me and threatened my household if I spoke. I want safety first. Ask the witness about the threats, but do not carry my name through the village. I will decide whether to complain.")
   "uniform_witness":
    testimony_secured = true
    stage = "watch"

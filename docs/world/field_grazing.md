@@ -1,6 +1,6 @@
 # Rural field grazing
 
-Small mixed herds graze in uncultivated pasture beside the western farmland. Three meadow centres near **(-690,185)**, **(-690,285)** and **(-600,365)** each receive two cows and one horse when the physical plot is clear. The household cow, cavalry horses and working draft teams retain their existing owners. No modern fencing, trough or street furniture is added.
+Small mixed herds graze in uncultivated pasture beside the western farmland. Three meadow centres near **(-550,216)**, **(-690,285)** and **(-600,365)** each receive two cows and one horse when the physical plot is clear. The first meadow is east of the western farm road, where passing players can see it. The herds retain their existing save identities and reuse the project's original cow and horse assets. The household cow, cavalry horses and working draft teams retain their existing owners. No modern fencing, trough or street furniture is added.
 
 `world/suryagarh/settlements/field_grazing.gd` installs after the existing terrain/nature setup in normal world startup. It finds supported, gently sloping positions outside cropped plots, houses, service lanes and public roads, then amortises animal creation across physics frames. The saved terrain collision supplies heights, with a bounded world-local sample cache. Existing animal meshes and Blender sources are reused unchanged.
 

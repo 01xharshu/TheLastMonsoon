@@ -6,6 +6,7 @@ const WeaponWheel = preload("res://player/weapon_wheel.gd")
 const MountMotion = preload("res://player/arjun_horse_mount.gd")
 const MotionTree = preload("res://player/arjun_motion_tree.gd")
 @export var retargeted_locomotion: AnimationLibrary
+@export var retargeted_parkour: AnimationLibrary
 @export var retargeted_melee: AnimationLibrary
 var equipment: Node3D
 var talwar_equipped: bool:
@@ -89,6 +90,7 @@ func _ready() -> void:
 	motion_tree = MotionTree.new()
 	motion_tree.name = "ArjunMotionTree"
 	motion_tree.retargeted_locomotion = retargeted_locomotion
+	motion_tree.retargeted_parkour = retargeted_parkour
 	motion_tree.retargeted_melee = retargeted_melee
 	add_child(motion_tree)
 	if not motion_tree.configure(model):
@@ -380,7 +382,7 @@ func _process(delta: float) -> void:
 			pose("spine_02", Vector3(-0.025 * motion_tree.longgun_aim_blend + 0.035 * motion_tree.longgun_recoil_blend - 0.025 * motion_tree.longgun_reload_blend, -0.025 * motion_tree.longgun_aim_blend, 0.0), 0.4)
 	var stance_layer: Node = actor.get_node("StealthStance")
 	if actor.get_meta("stealth_stance", "") == "" and stance_layer.blend <= .001:
-		equipment.apply_rifle_grip((armed and slash_phase >= 0.0) or knife_phase >= 0.0)
+		equipment.apply_rifle_grip((armed and slash_phase >= 0.0) or knife_phase >= 0.0, stride if tree_driven else 0.0)
 	if punch_phase>=0.0:
 		var punch_input: Node=actor.get_node("CombatInput")
 		if punch_input.melee_aim_point.is_finite() and actor.global_position.distance_to(punch_input.melee_aim_point)<1.4:
@@ -857,6 +859,7 @@ func _pose_bar_swing(swing: RefCounted, delta: float) -> void:
 	skeleton.force_update_all_bone_transforms()
 	var bar: Node3D = swing.bar
 	var span := visual_bar_right(bar)
+	var grip_correction := Vector3.ZERO
 	for side in ["l", "r"]:
 		var index := skeleton.find_bone("hand_" + side)
 		var hand := skeleton.get_bone_global_pose(index)
@@ -866,6 +869,11 @@ func _pose_bar_swing(swing: RefCounted, delta: float) -> void:
 			equipment._solve_arm(side, skeleton.to_local(target) - hand.basis * equipment.palm_offsets[side])
 			skeleton.force_update_all_bone_transforms()
 		equipment._grasp(side, .83, false)
+		hand = skeleton.get_bone_global_pose(index)
+		grip_correction += target - skeleton.to_global(hand * equipment.palm_offsets[side])
+	# Anchor the visual rig between the two solved palms during the pendulum arc.
+	model.global_position += grip_correction * 0.5
+	skeleton.force_update_all_bone_transforms()
 
 func visual_bar_right(bar: Node3D) -> Vector3:
 	var right: Vector3 = actor.visual_root.global_basis.x

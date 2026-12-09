@@ -31,11 +31,14 @@ func run() -> void:
 		assert(flock.game_time == world.get_node("GameTimeSystem"))
 		assert(sun.sky_material.shader.resource_path == "res://world/suryagarh/shaders/day_night_sky.gdshader")
 		assert(world.get_node("WorldEnvironment").environment.sky.sky_material == sun.sky_material)
+		assert(sun.sky_material.get_shader_parameter("cloud_noise") is NoiseTexture2D)
+		var pasture: Node3D = world.get_node("FieldGrazing")
+		assert(pasture.ready_for_grazing and pasture.animals.size() == 9)
 		var clock: GameTimeSystem = world.get_node("GameTimeSystem")
 		var elevation := sin((clock.get_time_of_day_fraction()-0.25)*TAU)
 		assert(is_equal_approx(flock.activity,smoothstep(-0.12,0.08,elevation)))
 		assert(is_equal_approx(float(sun.sky_material.get_shader_parameter("night_visibility")),1.0-smoothstep(-0.3,0.02,elevation)))
-		print("MAIN SKY INTEGRATION PASS | ","New Journey" if slot == 0 else "Continue existing save"," | birds + world clock + moon/star shader")
+		print("MAIN SKY INTEGRATION PASS | ","New Journey" if slot == 0 else "Continue existing save"," | birds + cloud texture + world clock + grazing")
 		preload("res://tools/test_audio_cleanup.gd").stop(root)
 		# Match the game's scene retirement path so rendering resources outlive
 		# their instances while the next title screen is prepared.

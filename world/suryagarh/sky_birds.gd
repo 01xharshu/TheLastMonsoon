@@ -20,6 +20,7 @@ func _ready() -> void:
 	bird_material = material
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = Color(0.11, 0.095, 0.08)
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.roughness = 1.0
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var body := _mesh([Vector3(0,0,-0.42),Vector3(-0.09,0,0.12),Vector3(0,0.09,0.05),Vector3(0.09,0,0.12),Vector3(0,0,0.34)], [0,1,2,0,2,3,1,4,3], material)
@@ -38,14 +39,14 @@ func _ready() -> void:
 	# Sample the complete orbit once: smooth constant flight height, no terrain queries per frame.
 	for flock in range(FLOCK_COUNT):
 		var center := _flock_center(flock)
-		var radius := 95.0 + float(flock % 3) * 27.0
+		var radius := _flock_radius(flock)
 		var highest := maxf(layout.height(center.x, center.y), 12.0)
 		for sample_index in range(96):
 			var angle := float(sample_index) / 96.0 * TAU
 			for offset in [0.0, 4.0]:
 				var point: Vector2 = center + Vector2(cos(angle), sin(angle)) * (radius + offset)
 				highest = maxf(highest, layout.height(point.x, point.y))
-		flight_heights.append(highest + 38.0 + float(flock % 4) * 8.0)
+		flight_heights.append(highest + (28.0 if flock == 4 else 38.0 + float(flock % 4) * 8.0))
 	_update_activity()
 	_update_birds()
 
@@ -84,16 +85,19 @@ func _update_activity() -> void:
 func _flock_center(flock: int) -> Vector2:
 	# Keep a few routes near open player approaches rather than only a distant grid.
 	if flock == 0: return Vector2(-440, -200)
-	if flock == 4: return Vector2(-230, 180)
+	if flock == 4: return Vector2(-262, 205)
 	if flock == 5: return Vector2(12, 155)
 	return Vector2(-620.0 + float(flock % 4) * 410.0, -580.0 + float(flock / 4) * 530.0)
+
+func _flock_radius(flock: int) -> float:
+	return 53.0 if flock == 4 else 95.0 + float(flock % 3) * 27.0
 
 func _update_birds() -> void:
 	for i in range(birds.size()):
 		var flock := i / BIRDS_PER_FLOCK
 		var member := i % BIRDS_PER_FLOCK
 		var center := _flock_center(flock)
-		var radius := 95.0 + float(flock % 3) * 27.0
+		var radius := _flock_radius(flock)
 		var angle := elapsed * (0.055 + float(flock % 3) * 0.008) + float(flock) * 1.7 - float(member) * 0.055
 		var horizontal := center + Vector2(cos(angle), sin(angle)) * (radius + float(member % 2) * 4.0)
 		var bird := birds[i]

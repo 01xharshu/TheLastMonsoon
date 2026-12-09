@@ -1,14 +1,18 @@
 extends Node
 ## Ambient actions never own save state, teleport the actor or change collision.
-@export var look_after := 45.0
-@export var scratch_after := 58.0
-@export var clothes_after := 70.0
-@export var stretch_after := 95.0
-@export var sit_after := 120.0
+@export var look_after := 20.0
+@export var scratch_after := 32.0
+@export var clothes_after := 43.0
+@export var stretch_after := 51.0
+@export var sit_after := 60.0
+@export var fade_after := 60.0
 @export var sit_seconds := 3.6
 @export var rise_seconds := 3.2
 @export var ui_fade_seconds := 1.25
 var idle_ui: Node
+var cinematic_camera: Node
+var retry_seat_at := 0.0
+const PhotoMode = preload("res://player/photo_mode.gd")
 const Permissions = preload("res://systems/action_permissions.gd")
 const BODY_ACTIONS := ["attack","aim","interact","secondary_interact","jump","combat_dodge","toggle_prone","take_cover","stow_weapon","next_weapon"]
 var permissions: Node
@@ -38,6 +42,12 @@ func _ready() -> void:
 	idle_ui = preload("res://player/idle_ui.gd").new()
 	idle_ui.name = "IdleUI"
 	add_child(idle_ui)
+	cinematic_camera = preload("res://player/cinematic_idle_camera.gd").new()
+	cinematic_camera.name = "CinematicIdleCamera"
+	add_child(cinematic_camera)
+	var photo := PhotoMode.new()
+	photo.name = "PhotoMode"
+	add_child(photo)
 
 func _process(delta: float) -> void:
 	if seat > 0.0 and hard_interruption(): cancel(true)
@@ -60,6 +70,7 @@ static func is_activity(event: InputEvent) -> bool:
 	return (event is InputEventMouseMotion and event.relative.length_squared() > 0.0) or (event is InputEventScreenDrag and event.relative.length_squared() > 0.0) or (event is InputEventJoypadMotion and absf(event.axis_value) > .2) or event.is_pressed()
 
 func _input(event: InputEvent) -> void:
+	if PhotoMode.is_shortcut(event): return
 	if is_activity(event):
 		cancel()
 	if seat > 0.0 and event.is_pressed():
@@ -92,6 +103,8 @@ func hard_interruption() -> bool:
 	return visual.hit_phase >= 0.0
 
 func cancel(immediate := false) -> void:
+	if is_instance_valid(cinematic_camera): cinematic_camera.restore()
+	retry_seat_at = 0.0
 	if is_instance_valid(idle_ui): idle_ui.restore()
 	elapsed = 0.0
 	if seat > 0.0 and not immediate:
@@ -155,16 +168,16 @@ func tick(delta: float) -> bool:
 			action = ""
 			clock = 0.0
 		return false
-	if elapsed >= sit_after:
+	if elapsed >= sit_after and elapsed >= retry_seat_at:
 		if safe_ground():
 			var domains: Array[StringName] = [&"attack",&"board",&"stance",&"equip",&"interact"]
 			lease = permissions.acquire(self,domains)
 			if lease < 0:
-				elapsed = stretch_after+6.0
+				retry_seat_at = elapsed + 5.0
 				return false
 			prepare_seat()
 			action = "sit"
-		else: elapsed = stretch_after + 6.0 # retry after a short quiet interval
+		else: retry_seat_at = elapsed + 5.0
 	elif elapsed >= stretch_after and elapsed-delta < stretch_after: action = "stretch"
 	elif elapsed >= clothes_after and elapsed-delta < clothes_after: action = "clothes"
 	elif elapsed >= scratch_after and elapsed-delta < scratch_after: action = "scratch"

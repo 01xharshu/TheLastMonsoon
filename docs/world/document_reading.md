@@ -12,6 +12,16 @@ Suryagarh is fictional north India in 1857. The [National Archives teaching sour
 - Six reusable cards show identity, live fame/recognition, stamina, actually owned weapons, actual health/injury and the current notice. Wide screens leave room for the character; narrow screens use a scrollable single column.
 - Reuse meshes, materials and UI nodes. Draw parchment only during transition/resize; poll data at 4 Hz and replace label content only when its snapshot changes. Document motion processing stops while inactive. This is a local efficiency change, not an 8 GB full-world performance certification.
 
+## Handheld notes and tasks
+
+Use E at the market board to lift and read its notice. The public work board, work offers and J errand journal open in the same reader. Shift+O shows the current task. The optional private story letter also uses the handheld view. O on its own opens the Traveller's Record.
+
+Use Z to zoom, Left and Right to switch sheets, R to toggle readable text, F to view the reverse, and O or Escape to put the paper away. Enter invokes an available job action after Arjun lowers the page. Controller equivalents are left shoulder, D-pad Left and Right, A, X, B and Y respectively. The right column shows the available actions, with the document title below its rule.
+
+To add a document, call `Player/UI/IdentityScroll.open_documents` with an array of page dictionaries. Supply `title` and `body`, and optionally `back`, `art` or `back_art` (Texture2D for original illustrations or physical maps), plus an existing gameplay `action` Callable and `action_label` when needed. The reader uses the existing world and character rig. A cached arm mesh shares the original skeleton and the camera excludes the rest of Arjun's model. The prior camera, input and equipment return on close.
+
+Set `TLM_DOCUMENT_REVIEW` to an OS temporary directory to capture frames with `tools/world/validate_document_reading.gd`. Delete the directory after inspection.
+
 ## Evidence and remaining gates
 Validator: tools/world/validate_document_reading.gd runs in the actual Suryagarh scene with a bounded watchdog.
 Latest captures: docs/world/captures/document_{market_board,partial_unroll,unroll,cards,wall_lift,notice_cards,hand_contact,repost,narrow}.png. Latest motion preview replaces document_scroll_motion.mp4. Raw intermediate movie frames live in the Godot user cache (user://document_review_frames); the repository retains the final video and distinct still views.

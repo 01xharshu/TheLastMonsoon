@@ -94,6 +94,8 @@ func _process(delta: float) -> void:
 	var bone:=rig.find_bone("spine_03" if int(equipment.selected) in [0,1,2,5] else "pelvis")
 	var bone_rest:=rig.get_bone_global_rest(bone)
 	var pivot:=PIVOT if int(equipment.selected) in [0,1,2,5] else Vector3(-.25,1.02,-.05)
+	if int(equipment.selected)==0:
+		pivot = bone_rest*(rest*Vector3(.015,0,0))
 	var fit_angles:=angles
 	# Redistribute a long weapon across the shoulders when staying low, rather
 	# than leaving its muzzle pointing vertically above the crouched head.

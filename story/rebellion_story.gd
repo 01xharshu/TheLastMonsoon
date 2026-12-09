@@ -550,10 +550,26 @@ func update_cinematic(delta: float) -> void:
   var speech := expression.speech_weight(playback,dialogue_voice.stream.get_length()) if dialogue_voice.playing else 0.0
   briefing_face.apply(.18,0.0,0.0,speech,expression.blink_weight(age))
   preload("res://story/conversation_facing.gd").pair(player,sites.mangal)
-  var shot: Dictionary=preload("res://story/dialogue_camera.gd").shot(player,sites.mangal,false,age>=7.0 and age<14.0)
+  var framing=preload("res://story/dialogue_camera.gd")
+  var shot: Dictionary=framing.shot(player,sites.mangal,false,false)
   camera.global_position=shot.position
-  camera.fov=58 if shot.pov else 52
   focus=shot.target
+  var eye: Vector3=framing.eye(sites.mangal)
+  var listener_eye: Vector3=framing.eye(player)
+  var toward_listener := listener_eye-eye
+  toward_listener.y=0.0
+  if toward_listener.length_squared()>.01:
+   toward_listener=toward_listener.normalized()
+   var side:=toward_listener.cross(Vector3.UP)
+   if age<7.0:
+    # Keep Arjun’s back and shoulder at the right edge while Mangal speaks.
+    camera.global_position=listener_eye+toward_listener*1.12+side*.58
+    focus=eye-side*.29-Vector3.UP*.31
+    camera.fov=49.0
+   elif age<14.0:
+    camera.global_position=eye+toward_listener*.76+side*.32
+    focus=eye+side*.10-Vector3.UP*.055
+    camera.fov=36.0
  camera.look_at(focus)
  if age>=duration:finish_cinematic()
 func pose_rope_contact(anchor: Vector3,axis: Vector3) -> void:

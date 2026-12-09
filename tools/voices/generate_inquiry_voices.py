@@ -14,7 +14,7 @@ BRITISH = {'District officer': 'bm_george', 'First official': 'bm_lewis',
 INDIAN = {'Arjun': 'Raghav', 'Station officer': 'Dinesh', 'Chacha': 'Ravi',
           'Indian male': 'Raghav', 'Indian female': 'Meera', 'Mangal Pandey': 'Kabir', 'Mangal': 'Kabir',
           'Driver': 'Vikas', 'Witness': 'Aakash', 'Village protector': 'Tarun', 'Fighter': 'Dinesh',
-          'First resident': 'Aakash', 'Second resident': 'Dinesh'}
+          'First resident': 'Aakash', 'Second resident': 'Dinesh', 'Constable': 'Tarun'}
 
 
 def lines():
@@ -55,6 +55,10 @@ def lines():
                  for place in ('Bhairavpur', 'Police Station'))
     passage = (ROOT / 'story/opening_cart_passage.gd').read_text()
     pairs.extend(re.findall(r'\["(First resident|Second resident)", "([^"\n]+)"\]', passage))
+    dev_story = (ROOT / 'story/dev_story.gd').read_text()
+    station_alert = re.search(r'func show_station_witness_alert\(\).*?var spoken := "([^"\n]+)"', dev_story, re.DOTALL)
+    if station_alert:
+        pairs.append(('Constable', station_alert.group(1)))
     pairs.extend((speaker, text)
                  for speaker in ('British male', 'British female', 'Indian male', 'Indian female')
                  for text in ('Good morning.', 'How is your family?'))

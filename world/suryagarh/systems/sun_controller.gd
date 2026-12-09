@@ -28,6 +28,15 @@ func _ready() -> void:
 		if environment.sky:
 			sky_material = ShaderMaterial.new()
 			sky_material.shader = preload("res://world/suryagarh/shaders/day_night_sky.gdshader")
+			var noise := FastNoiseLite.new()
+			noise.seed = 1857
+			noise.frequency = 0.027
+			var cloud_texture := NoiseTexture2D.new()
+			cloud_texture.width = 256
+			cloud_texture.height = 256
+			cloud_texture.seamless = true
+			cloud_texture.noise = noise
+			sky_material.set_shader_parameter("cloud_noise", cloud_texture)
 			environment.sky.sky_material = sky_material
 	shadow_enabled = true
 	_update_day_night_lighting()

@@ -10,6 +10,7 @@ var viewer:Node3D
 var owned_horse:Node3D
 var saved_residents:Dictionary={}
 var home_slots:Dictionary={}
+var shaded_pair: Array[Node] = []
 
 func _ready() -> void:
 	name="VillageDailyActivities";add_to_group("village_daily_activities")
@@ -30,7 +31,7 @@ func prepare() -> void:
 		{"job":"social","sex":"male","id":2,"at":Vector2(-294.45,235),"home":Vector2(-296,239),"seat":true},
 		{"job":"social","sex":"male","id":4,"at":Vector2(-293.5,235),"home":Vector2(-296,237),"seat":true},
 		{"job":"carry","sex":"male","id":1,"at":Vector2(-355,251),"home":Vector2(-355,235)},
-		{"job":"carry","sex":"female","id":4,"at":Vector2(-250,280),"home":Vector2(-250,294)},
+		{"job":"carry","sex":"female","id":4,"at":Vector2(-250,280),"home":Vector2(-250,294),"basket_errand":true},
 		{"job":"inspect","role":"landowner","sex":"male","id":2,"at":Vector2(-283,340),"home":Vector2(-321,337)}]
 	_fields()
 	_home_horse()
@@ -64,6 +65,7 @@ func _spawn(record:Dictionary) -> void:
 	var activity:=Activity.new();activity.name="DailyActivity";activity.actor=actor;activity.job=record.job;activity.social_role=role
 	activity.home=record.home;activity.workplace=record.at;activity.viewer=viewer;activity.elapsed=residents.size()*.71
 	activity.seated=record.get("seat",false)
+	activity.basket_errand=record.get("basket_errand",false)
 	if record.job=="groom":
 		activity.animal=get_parent().get_node_or_null("StableHorse01")
 		var stable:=get_parent().get_node_or_null("VillageStable")
@@ -90,6 +92,12 @@ func _spawn(record:Dictionary) -> void:
 		for horse in get_tree().get_nodes_in_group("horses"):
 			if str(horse.name).begins_with("StableHorse"):horse.set_meta("owner_home",str(nearest.get_path()))
 	actor.add_child(activity);residents.append(actor)
+	if activity.seated and record.job=="social":
+		shaded_pair.append(activity)
+		if shaded_pair.size()==2:
+			shaded_pair[0].seat_partner=shaded_pair[1]
+			shaded_pair[1].seat_partner=shaded_pair[0]
+			shaded_pair[1].seat_second=true
 	var restored: Dictionary=saved_residents.get(str(actor.name),{}).duplicate(true)
 	if record.job=="groom":restored.erase("position") # Migrate the old family-home groom to the stable.
 	activity.restore_state(restored)

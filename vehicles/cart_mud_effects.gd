@@ -7,6 +7,7 @@ var dust:Array[CPUParticles3D]=[]
 var splashes:Array[CPUParticles3D]=[]
 var player:Node3D
 var wind:Node
+var weather:Node
 var world:Node
 var wet_contacts:=0
 var active_emission:=false
@@ -46,6 +47,7 @@ func _ready() -> void:
   add_child(splash);splashes.append(splash)
  world=preload("res://systems/world_context.gd").find_world(self)
  wind=get_tree().root.get_node_or_null("WindSystem")
+ weather=world.get_node_or_null("WindRain") if world!=null else null
  player=world.get_node_or_null("Player") as Node3D if world!=null else null
  for index in particles.size():
   var cloud:=preload("res://world/suryagarh/settlements/village_combustion.gd").make_smoke(self)
@@ -65,6 +67,11 @@ func _physics_process(delta:float) -> void:
  elapsed=0;active_emission=false;wet_contacts=0
  var near:=not is_instance_valid(player) or player.global_position.distance_to(cart.global_position)<110
  var moving:=measured_speed>.35 and measured_speed<25 and near
+ var breeze:Vector3=wind.sample(cart.global_position) if near and wind!=null else Vector3.ZERO
+ if near:
+  for cloud in dust:
+   cloud.gravity=breeze*.38+Vector3.DOWN*.12
+ var rain_wetness:float=weather.road_wetness if is_instance_valid(weather) else 0.0
  var wet_wheels: Array[int]=[]
  var dry_wheels: Array[int]=[]
  for index in particles.size():
@@ -76,7 +83,6 @@ func _physics_process(delta:float) -> void:
   if ground.is_empty() or ground.normal.y<.75:continue
   if wet<.08:
    # Dry road dust only: reuse the authored route mask, never fields/interiors.
-   if measured_speed<1.2:continue
    var on_road:=false
    for route in Layout.ROUTES.values():
     for segment in route.size()-1:
@@ -85,11 +91,13 @@ func _physics_process(delta:float) -> void:
    if not on_road:continue
    var roof:=PhysicsRayQueryParameters3D.create(ground.position+Vector3.UP*.2,ground.position+Vector3.UP*8,1,cart.boarding._vehicle_exclusions())
    if not cart.get_world_3d().direct_space_state.intersect_ray(roof).is_empty():continue
-   var cloud:CPUParticles3D=dust[index]
-   cloud.global_position=ground.position+Vector3.UP*.08
-   var drift:Vector3=wind.sample(cloud.global_position)*.12 if wind!=null else Vector3.ZERO
-   cloud.gravity=Vector3(drift.x,-.08,drift.z);dry_wheels.append(index)
-   continue
+   wet=rain_wetness
+   if wet<.24:
+    if measured_speed<1.2:continue
+    var cloud:CPUParticles3D=dust[index]
+    cloud.global_position=ground.position+Vector3.UP*.08
+    dry_wheels.append(index)
+    continue
   effect.global_position=ground.position+Vector3.UP*.06
   effect.direction=(cart.global_basis*Vector3(signf(cart.to_local(at).x)*.65,1,.35)).normalized()
   effect.initial_velocity_max=minf(2.1,.9+measured_speed*.15);wet_wheels.append(index);wet_contacts+=1;active_emission=true

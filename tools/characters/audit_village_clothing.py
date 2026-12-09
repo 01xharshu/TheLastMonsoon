@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[2]
 import argparse,hashlib
 sys.path.insert(0,str(ROOT/"tools/characters"))
 from village_cloth_fit import sample_faces
+from whole_body_contract import retain_complete_body
 parser=argparse.ArgumentParser()
 parser.add_argument('role',nargs='?',default='all',choices=['all','village_farmer','village_woman','village_fruit_seller','village_weaver_assistant'])
 parser.add_argument('--source',type=Path)
@@ -24,6 +25,8 @@ for role in roles:
  sources[role]={'path':str(source),'sha256':hashlib.sha256(source.read_bytes()).hexdigest()}
  bpy.ops.wm.open_mainfile(filepath=str(source))
  rig=bpy.data.objects[role+'_rig'];body=bpy.data.objects[role+'_MakeHuman_body'];rig.animation_data.action=bpy.data.actions[clip];rig.data.pose_position='POSE'
+ # Check every covered skin surface even when an older authoring master has masks enabled.
+ retain_complete_body(body)
  names=['Fitted cotton upper base','Knee length wrapped dhoti','Dhoti woven border','Wide madder waist sash','Narrow indigo waist binding','Porter fitted short work trousers','Clerk full length trousers','Clerk buttoned sleeveless waistcoat','Kurta loose lower panel','Wrapped sari lower drape','Sari lower border','Woven sari pallu over blouse']
  cloth=[bpy.data.objects[n] for n in names if n in bpy.data.objects]
  corrected=[o for o in cloth if o.data.shape_keys]

@@ -10,6 +10,7 @@ var JOBS := {
 	"family_cart": {"title":"Bring my brother home by cart", "offer":"office", "pickup":"passenger", "goal":"family_home", "kind":"escort", "pay":20, "description":"Dispatch clerk: My brother is waiting by the village cart stand. Bring him to our home by passenger cart. You may borrow the cart waiting beside him, or use another passenger cart. Stop beside him to board, then stop at the home to let him out. Twenty rupees on arrival."},
 	"road_meal": {"title":"A meal for a stranded traveller", "offer":"road", "goal":"road", "kind":"aid", "pay":2, "description":"Traveller: I have walked all morning without food. Could you spare one roti? The market relief fund pays two rupees for a meal delivered here."},
 	"merchant_parcel": {"title":"Cloth parcel for the market", "offer":"office", "goal":"market", "kind":"delivery", "pay":8, "description":"Counting-house clerk: Collect our sealed cloth parcel from the dispatch table, then deliver it to the market receiver. Eight rupees on delivery; no deposit."},
+	"river_traders_parcel": {"title":"A parcel from the riverside traders", "offer":"river_traders", "pickup":"river_traders", "goal":"market", "kind":"delivery", "pay":9, "description":"Cloth merchant: We are resting by the river. Take this sealed cloth sample to the Bhairavpur market receiver. Nine rupees on handover."},
 	"market_sort": {"title":"Sort the market stores", "offer":"market", "goal":"work", "kind":"work", "pay":5, "description":"Market receiver: Put the sacks at the sorting table in order. Hold the work interaction for three seconds, then return to me for five rupees."},
 }
 var pending_passenger: Dictionary = {}
@@ -24,13 +25,7 @@ var completed_days: Dictionary = {}
 var active := ""
 var targets: Dictionary = {}
 var player: CharacterBody3D
-var panel: PanelContainer
-var rows: VBoxContainer
-var previous_mouse := Input.MOUSE_MODE_CAPTURED
-var previous_pause := false
 var source := ""
-var paper_title: Label
-var paper_body: Label
 var floor_levels: Dictionary = {}
 var destination_marker: Control
 var ui_stage: Control
@@ -84,6 +79,9 @@ func _build_world() -> void:
 	expanded.restore_trip(pending_passenger); pending_passenger.clear()
 	delivery=preload("res://world/suryagarh/errands/delivery_handover.gd").new();delivery.name="DeliveryHandover";add_child(delivery);delivery.configure(self)
 	delivery.restore_state(pending_delivery);pending_delivery.clear()
+	var camp := preload("res://world/suryagarh/settlements/river_merchant_camp.gd").new()
+	add_child(camp)
+	await camp.install(self)
 	for id in ["board","work"]:
 		var post := MeshInstance3D.new()
 		var mesh := BoxMesh.new(); mesh.size = Vector3(.12,1.4,.12)
@@ -205,6 +203,8 @@ func cancel() -> void:
 func objective(id: String) -> String:
 	var job: Dictionary = JOBS[id]
 	if id=="port_delivery" and stages.get(id,"")=="carrying":return "Park the loaded cart fully inside the counting-house rectangle and stop."
+	if id == "river_traders_parcel":
+		return "Collect the cloth sample from the riverside merchant." if stages.get(id,"") == "accepted" else "Deliver the cloth sample to Bhairavpur’s market receiver."
 	if job.has("road_objective"):
 		return job.road_objective if stages.get(id,"")=="carrying" else job.road_pickup
 	if job.has("pickup"):
@@ -268,27 +268,6 @@ func _build_ui() -> void:
 	toast.add_theme_font_override("font",FONT); toast.add_theme_font_size_override("font_size",20)
 	toast.add_theme_color_override("font_shadow_color",Color.BLACK); toast.add_theme_constant_override("shadow_offset_x",2); toast.add_theme_constant_override("shadow_offset_y",2)
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE; ui_stage.add_child(toast); toast.hide()
-	var shade := ColorRect.new(); shade.color = Color(.012,.011,.009,1)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); ui_stage.add_child(shade)
-	panel = PanelContainer.new(); panel.name = "ErrandJournal"
-	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	panel.offset_left = 55; panel.offset_right = -55; panel.offset_top = 45; panel.offset_bottom = -45
-	panel.add_theme_stylebox_override("panel",StyleBoxEmpty.new()); shade.add_child(panel)
-	var columns := HBoxContainer.new(); columns.add_theme_constant_override("separation",55); panel.add_child(columns)
-	var paper := preload("res://world/suryagarh/errands/errand_paper.gd").new()
-	paper.custom_minimum_size.x = 390; paper.size_flags_vertical = Control.SIZE_EXPAND_FILL; columns.add_child(paper)
-	var ink := VBoxContainer.new(); ink.position = Vector2(35,145); ink.custom_minimum_size.x = 320
-	ink.add_theme_constant_override("separation",20); paper.add_child(ink)
-	paper_title = Label.new(); paper_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	paper_title.add_theme_font_override("font",FONT); paper_title.add_theme_color_override("font_color",Color(.23,.15,.08))
-	paper_title.add_theme_font_size_override("font_size",23); ink.add_child(paper_title)
-	paper_body = Label.new(); paper_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	paper_body.add_theme_font_override("font",FONT); paper_body.add_theme_color_override("font_color",Color(.23,.15,.08))
-	paper_body.add_theme_font_size_override("font_size",19); ink.add_child(paper_body)
-	var scroll := ScrollContainer.new(); scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL; columns.add_child(scroll)
-	rows = VBoxContainer.new(); rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation",16); scroll.add_child(rows)
-	shade.hide()
 
 func _resize_ui() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
@@ -296,47 +275,53 @@ func _resize_ui() -> void:
 	ui_stage.scale = Vector2.ONE*factor
 	ui_stage.position = (viewport_size-ui_stage.size*factor)*.5
 
-func _line(value: String) -> void:
-	var label := Label.new(); label.text = value; label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_override("font",FONT); label.add_theme_font_size_override("font_size",20)
-	rows.add_child(label)
-
-func _button(value: String, action: Callable) -> void:
-	var button := Button.new(); button.text = value; button.pressed.connect(action)
-	button.add_theme_font_override("font",FONT); rows.add_child(button)
-
 func open_panel(id: String = "journal") -> void:
-	if panel.get_parent().visible or get_tree().paused: return
-	if player.get_meta("map_open",false) or player.get_meta("scroll_open",false) or player.get_meta("document_busy",false) or player.get_meta("weapon_wheel_open",false) or player.get_meta("climbing",false) or (player.has_meta("mounted_vehicle") and player.get_meta("mounted_vehicle") != null) or player.get_meta("rest_action","") != "" or player.get_meta("river_action","") != "" or player.health <= 0 or player.inventory_ui.is_open(): return
+	if get_tree().paused:
+		return
+	var reader := player.get_node("UI/IdentityScroll")
+	if reader.opening or not reader.can_open():
+		return
 	source = id
-	for child in rows.get_children(): rows.remove_child(child); child.queue_free()
-	paper_title.text = "PUBLIC WORK NOTICES" if active.is_empty() else JOBS[active].title.to_upper()
-	paper_body.text = "Paid errands and assistance\n\nSpeak to the counting house, market receiver or road traveller.\n\nAgreed wages are paid after the work is finished." if active.is_empty() else objective(active) + "\n\nAgreed wage: %d rupees" % int(JOBS[active].pay)
-	_line("WORK NOTICES" if id == "board" else ("ARJUN'S ERRANDS" if id == "journal" else "A REQUEST FOR HELP"))
-	_line("One errand at a time · Payment on completion")
-	_line("Merchant delivery and market work are available once each game day.")
+	_open_work_documents(id)
+
+func _open_work_documents(id: String) -> void:
+	var documents: Array[Dictionary] = []
 	if not active.is_empty():
-		_line(JOBS[active].description)
-		_line(JOBS[active].title + " — " + str(JOBS[active].pay) + " rupees")
-		_line(objective(active))
-		_button("Mark next stop on map", _mark_next)
-		_button("Cancel this errand", cancel)
+		var job: Dictionary = JOBS[active]
+		documents.append({
+			"title": job.title,
+			"body": "%s\n\n%s" % [job.description, objective(active)],
+			"back": "Agreed wage: %d rupees" % int(job.pay),
+			"action_label": "Mark next stop",
+			"action": _mark_next,
+		})
+		documents.append({
+			"title": "Cancel this errand",
+			"body": "Return any entrusted goods and give up the wage for this job.",
+			"action_label": "Cancel errand",
+			"action": cancel,
+		})
 	else:
 		for job_id in JOBS:
 			var job: Dictionary = JOBS[job_id]
-			if job.get("roadside",false) and not targets.has(job.offer): continue
-			if id not in ["journal","board",job.offer]: continue
-			if not job_available(job_id):
-				_line(job.title + (" — Paid today · Return tomorrow" if repeatable(job_id) else " — Completed")); continue
-			_line(job.description)
-			if id != "journal": _button("Accept · %d rupees" % int(job.pay), accept.bind(job_id))
-		if id == "journal": _line("Find work at the road traveller, counting house, market receiver or work notices near the market. J opens this journal.")
-	_button("Leave", close_panel)
-	previous_mouse = Input.mouse_mode; previous_pause = get_tree().paused
-	get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	panel.get_parent().show()
-	for child in rows.get_children():
-		if child is Button: child.grab_focus(); break
+			if job.get("roadside", false) and not targets.has(job.offer):
+				continue
+			if id not in ["journal", "board", job.offer] or not job_available(job_id):
+				continue
+			var page := {
+				"title": job.title,
+				"body": job.description,
+				"back": "Payment on completion: %d rupees" % int(job.pay),
+			}
+			if id != "journal":
+				page.action = accept.bind(job_id)
+				page.action_label = "Accept work"
+			documents.append(page)
+	if documents.is_empty():
+		documents.append({"title": "Work notices", "body": "No work is available here today."})
+	documents[0].owner = self
+	player.get_node("UI/IdentityScroll").open_documents(documents)
+
 
 func next_endpoint() -> String:
 	if active.is_empty(): return ""
@@ -393,8 +378,9 @@ func _mark_next() -> void:
 	close_panel(); _message("Follow the destination marker. Distance updates as you travel.")
 
 func close_panel() -> void:
-	if not panel.get_parent().visible: return
-	panel.get_parent().hide(); get_tree().paused = previous_pause; Input.mouse_mode = previous_mouse
+	var reader := player.get_node_or_null("UI/IdentityScroll")
+	if reader != null and reader.opening and not reader.pages.is_empty() and reader.pages[0].get("owner") == self:
+		reader.set_open(false)
 
 func _process(delta: float) -> void:
 	if get_tree().paused: return
@@ -402,7 +388,5 @@ func _process(delta: float) -> void:
 	if toast_seconds <= 0.0: toast.hide()
 
 func _input(event: InputEvent) -> void:
-	if panel.get_parent().visible:
-		if event.is_action_pressed("ui_cancel"): close_panel(); get_viewport().set_input_as_handled()
-	elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_J:
 		open_panel(); get_viewport().set_input_as_handled()

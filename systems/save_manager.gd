@@ -6,6 +6,7 @@ const SETTINGS_FILE := "user://settings.cfg"
 const SLOT_COUNT := 3
 const CHECKPOINT_SLOT := 4
 const VERSION := 1
+const GraphicsOptions = preload("res://systems/graphics_options.gd")
 const DEFAULTS := {
 	"master": 0.8, "music": 0.55, "ambient": 0.4, "mouse": 1.0,
 	"camera_distance": 1.25, "aim_camera_distance": 0.55,
@@ -14,6 +15,7 @@ const DEFAULTS := {
 	"night_brightness": 0.5, "graphics_quality": 2, "key_bindings": {},
 	"vibration": 0.65, "controller_light": true, "gyro_aim": false,
 	"developer_performance": false,
+	"graphics_overrides": {},
 }
 signal input_device_changed(device: String)
 var active_input_device := "keyboard_mouse"
@@ -586,27 +588,46 @@ func load_options() -> void:
 	if config.load(settings_path)!=OK: return
 	for key in DEFAULTS:
 		options[key] = config.get_value("settings",key,DEFAULTS[key])
-	# Former default values follow the reference third-person framing.
-	if is_equal_approx(float(options.camera_distance), 2.0) or is_equal_approx(float(options.camera_distance), 1.8):
-		options.camera_distance = 1.25
 	if not options.input_device in ["auto", "keyboard_mouse", "controller"]:
 		options.input_device = "auto"
 	options.vibration = clampf(float(options.vibration),0.0,1.0)
 	options.camera_distance = clampf(float(options.camera_distance),1.25,4.0)
 	options.aim_camera_distance = clampf(float(options.aim_camera_distance),0.5,2.0)
+	if not options.graphics_overrides is Dictionary: options.graphics_overrides = {}
 
-func set_option(key: String, value: Variant) -> void:
+func set_graphics_override(key: String, value: int) -> void:
+	if value >= GraphicsOptions.choices(key): return
+	var overrides: Dictionary = options.graphics_overrides.duplicate()
+	if value < 0:
+		overrides.erase(key)
+	else:
+		overrides[key] = value
+	set_option("graphics_overrides", overrides)
+
+func set_option(key: String, value: Variant, persist: bool = true) -> void:
 	if not DEFAULTS.has(key): return
 	options[key] = value
 	if key == "input_device": _select_input_device()
 	if key == "vibration" and float(value) <= 0.0 and get_node_or_null("/root/ControllerFeedback"):
 		get_node("/root/ControllerFeedback").stop()
+	if persist: save_options()
+	if key in ["master", "music", "ambient"]:
+		_apply_audio_options()
+	elif key in ["mouse", "camera_distance", "aim_camera_distance", "camera_angle", "aim_camera_angle"]:
+		var world := get_tree().current_scene
+		if world and world.has_node("Player"): _apply_camera_options(world.get_node("Player"))
+	elif key in ["fullscreen", "vsync"]:
+		apply_options(get_tree().current_scene)
+	elif key in ["graphics_quality", "graphics_overrides"]:
+		_apply_graphics(get_tree().current_scene)
+
+func save_options() -> void:
 	var config := ConfigFile.new()
 	for item in options: config.set_value("settings",item,options[item])
-	config.save(settings_path)
-	apply_options(get_tree().current_scene)
+	var result := config.save(settings_path)
+	if result != OK: push_error("Could not save game settings: " + error_string(result))
 
-func apply_options(world: Node = null) -> void:
+func _apply_audio_options() -> void:
 	var music_bus := AudioServer.get_bus_index("Music")
 	if music_bus < 0:
 		music_bus = AudioServer.bus_count
@@ -621,29 +642,35 @@ func apply_options(world: Node = null) -> void:
 		var amount := clampf(float(options.get(pair[1],DEFAULTS[pair[1]])),0.0,1.0)
 		AudioServer.set_bus_mute(index,amount<=0.001)
 		AudioServer.set_bus_volume_db(index,linear_to_db(maxf(amount,0.001)))
+
+func _apply_camera_options(player: Node) -> void:
+	player.mouse_sensitivity = 0.0025*clampf(float(options.mouse),0.3,2.0)
+	player.third_person_distance = clampf(float(options.camera_distance),1.25,4.0)
+	player.aim_camera_distance = clampf(float(options.aim_camera_distance),0.5,2.0)
+	player.camera_angle_offset = clampf(float(options.camera_angle),-10.0,10.0)
+	player.aim_camera_angle_offset = clampf(float(options.aim_camera_angle),-10.0,10.0)
+
+func apply_options(world: Node = null) -> void:
+	_apply_audio_options()
 	if DisplayServer.get_name()!="headless":
 		var requested_mode := DisplayServer.WINDOW_MODE_FULLSCREEN if options.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		# Settings/scene applications need a mode transition only when it changed.
 		if DisplayServer.window_get_mode() != requested_mode:
 			DisplayServer.window_set_mode(requested_mode)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if options.vsync else DisplayServer.VSYNC_DISABLED)
+	_apply_graphics(world)
 	if world and world.has_node("Player"):
-		var player: Node = world.get_node("Player")
-		player.mouse_sensitivity = 0.0025*clampf(float(options.mouse),0.3,2.0)
-		player.third_person_distance = clampf(float(options.camera_distance),1.25,4.0)
-		player.aim_camera_distance = clampf(float(options.aim_camera_distance),0.5,2.0)
-		player.camera_angle_offset = clampf(float(options.camera_angle),-10.0,10.0)
-		player.aim_camera_angle_offset = clampf(float(options.aim_camera_angle),-10.0,10.0)
-		var quality := clampi(int(options.graphics_quality),0,2)
-		_apply_render_budget(world.get_viewport(), quality)
-		world.get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
-		if world.has_node("Sun"):
-			world.get_node("Sun").directional_shadow_max_distance = [40.0,80.0,130.0][quality]
-		if world.has_node("WorldEnvironment"):
-			var environment: Environment = world.get_node("WorldEnvironment").environment
-			environment.ssao_enabled = quality > 0
-			environment.ssil_enabled = quality == 2
+		_apply_camera_options(world.get_node("Player"))
 		if world.has_node("BackgroundMusic"): world.get_node("BackgroundMusic").bus = "Music"
+
+func _apply_graphics(world: Node) -> void:
+	var quality := clampi(int(options.graphics_quality),0,2)
+	var viewport := world.get_viewport() if world else get_viewport()
+	_apply_render_budget(viewport, quality)
+	GraphicsOptions.apply_viewport(viewport, options.graphics_overrides)
+	if world and world.has_node("Player"):
+		viewport.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][quality]
+		GraphicsOptions.apply_world(world, options.graphics_overrides, quality)
 
 static func render_scale_for_size(pixels: Vector2i, quality: int) -> float:
 	# Bound 3D pixel count on Retina/fullscreen displays; canvas UI stays native.
@@ -659,7 +686,8 @@ func _apply_render_budget(viewport: Viewport, quality: int) -> void:
 	# 3D budget renders fewer pixels. Keep its tolerance at one rendered pixel
 	# (or the project's configured tolerance), including on Retina displays.
 	var lod_pixels: float = ProjectSettings.get_setting("rendering/mesh_lod/lod_change/threshold_pixels",1.0)
-	viewport.mesh_lod_threshold = lod_pixels / viewport.scaling_3d_scale
+	var detail := GraphicsOptions.level(options.graphics_overrides, "geometry", 2)
+	viewport.mesh_lod_threshold = lod_pixels * [2.0, 1.45, 1.0, 0.72, 0.5][detail] / viewport.scaling_3d_scale
 
 func _update_render_budget() -> void:
 	_apply_render_budget(get_viewport(),clampi(int(options.graphics_quality),0,2))

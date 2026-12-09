@@ -6,6 +6,7 @@ uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_direction = vec3(0.0, 1.0, 0.0);
 uniform float night_visibility = 0.0;
 uniform float sun_visibility = 1.0;
+uniform sampler2D cloud_noise : filter_linear, repeat_enable;
 float hash(vec3 p) {
  p = fract(p * 0.1031);
  p += dot(p, p.yzx + 33.33);
@@ -37,5 +38,16 @@ void sky() {
  color = mix(color, moon_color, disc * night_visibility * above_horizon);
  float sun_angle = acos(clamp(dot(direction, normalize(sun_direction)), -1.0, 1.0));
  color += vec3(1.0, 0.85, 0.6) * (1.0 - smoothstep(0.008, 0.01, sun_angle)) * sun_visibility * 2.0;
+ if (!AT_CUBEMAP_PASS && altitude > 0.025) {
+  vec2 plane = direction.xz / max(altitude, 0.07);
+  vec2 drift = vec2(0.004, 0.0015) * TIME;
+  float base = texture(cloud_noise, plane * 0.13 + drift).r;
+  float detail = texture(cloud_noise, plane * 0.31 + drift * 2.38).r;
+  float density = base * 0.8 + detail * 0.2;
+  float cover = smoothstep(0.49, 0.65, density) * smoothstep(0.025, 0.16, altitude);
+  vec3 shaded = mix(vec3(0.12, 0.15, 0.21), vec3(0.53, 0.61, 0.68), sun_visibility);
+  vec3 lit = mix(vec3(0.21, 0.23, 0.28), vec3(0.93, 0.94, 0.91), sun_visibility);
+  color = mix(color, mix(shaded, lit, smoothstep(0.48, 0.73, density)), cover * mix(0.38, 0.91, sun_visibility));
+ }
  COLOR = color;
 }

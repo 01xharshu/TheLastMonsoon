@@ -471,14 +471,14 @@ func _pose_fingers() -> void:
 	var poses:=_finger_strike if get_meta("combat_action","")=="strike" else _finger_relaxed
 	for index in _finger_rest:_skeleton.set_bone_pose_rotation(index,poses[index])
 
-func combat_react(action: String) -> void:
+func combat_react(action: String, report_incident := true) -> void:
 	var motion := get_node_or_null("CombatMotion")
 	if motion != null: motion.play(action)
-	if action in ["hit","fall"]:
+	if report_incident and action in ["hit","fall"]:
 		var world := preload("res://systems/world_context.gd").find_world(self)
 		var awareness := world.get_node_or_null("CivilianAwareness") if world!=null else null
-		var attacker: Node3D=get_meta("last_attacker") if has_meta("last_attacker") else null
-		if awareness!=null and is_instance_valid(attacker):awareness.incident(self,attacker,get_meta("last_hit_kind","") not in ["punch","kick","abuse"])
+		var attacker: Variant = get_meta("last_attacker") if has_meta("last_attacker") else null
+		if awareness!=null and is_instance_valid(attacker) and attacker is Node3D:awareness.incident(self,attacker,get_meta("last_hit_kind","") not in ["punch","kick","abuse"])
 
 func _configure_combat() -> void:
 	if animation_tree == null: return

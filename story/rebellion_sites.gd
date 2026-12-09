@@ -105,6 +105,8 @@ func configure(owner: Node) -> void:
   cellar.add_child(stone)
  preload("res://story/rebel_hideout_environment.gd").build(b,cellar)
  var courtyard=site("RebelTrainingCourtyard",fort.to_global(Vector3(0,0,0)))
+ if fort.get("embedded_in_world")==true:
+  build_canvas_court()
  firing_line=site("CourtyardFiringLine",fort.to_global(Vector3(0,0,10)))
  var lamp=OmniLight3D.new();lamp.position=Vector3(0,2.6,0);lamp.light_color=Color(1,.68,.35);lamp.omni_range=13;lamp.light_energy=1.5;cellar.add_child(lamp)
  mangal=person("MangalPandey",cellar,Vector3(-3,.2,2),"res://characters/npcs/mangal_rebels/mangal_rebel.glb","indian")
@@ -237,6 +239,29 @@ func configure(owner: Node) -> void:
   prompt("uniform%d"%i,"Take the sentry’s uniform",guard,Vector3(0,.7,0))
  for mesh in find_children("*","GeometryInstance3D",true,false):mesh.visibility_range_end=180;mesh.visibility_range_end_margin=15
  set_enabled(false)
+func build_canvas_court() -> void:
+ var camp := Node3D.new()
+ camp.name = "HideoutCanvasCourt"
+ fort.add_child(camp)
+ var tarp := StandardMaterial3D.new()
+ tarp.albedo_color=Color(.42,.40,.27)
+ tarp.roughness=1.0
+ tarp.cull_mode=BaseMaterial3D.CULL_DISABLED
+ var shelter = preload("res://world/suryagarh/settlements/field_canvas_shelter.gd")
+ shelter.pitch(camp,Vector3(17,0,35),Vector2(3.4,2.5),tarp,b.wood,director.ground)
+ shelter.pitch(camp,Vector3(-12,0,30),Vector2(2.75,1.9),tarp,b.wood,director.ground)
+ var table := Node3D.new()
+ table.name = "CampaignTable"
+ camp.add_child(table)
+ table.global_position=director.ground(fort.to_global(Vector3(15,0,32)))
+ b.piece(table,"RoughTableTop",Vector3(0,.76,0),Vector3(1.55,.115,.77),b.wood,true)
+ for x in [-.58,.58]:
+  for z in [-.27,.27]:
+   b.piece(table,"TableLeg",Vector3(x,.36,z),Vector3(.09,.72,.09),b.wood,false)
+ for x in [-1.35,1.35]:
+  b.piece(table,"CampStool",Vector3(x,.39,0),Vector3(.49,.12,.42),b.wood,true)
+  b.piece(table,"StoolTrestle",Vector3(x,.19,0),Vector3(.12,.38,.38),b.wood,false)
+
 func site(label: String,at: Vector3) -> Node3D:
  var node=Node3D.new();node.name=label;add_child(node);node.global_position=director.ground(at)
  if label in ["RaidMagazine","RebelUndercroft","SuperiorParking"]:

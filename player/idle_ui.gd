@@ -12,15 +12,16 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	# This also runs while paused, when the character's input owner is suspended.
-	if component.is_activity(event): component.cancel()
+	if not component.get_parent().get_meta("photo_mode_open", false) and not component.PhotoMode.is_shortcut(event) and component.is_activity(event): component.cancel()
 
 func _process(delta: float) -> void:
+	if component.get_parent().get_meta("photo_mode_open", false): return
 	if get_tree().paused:
 		# Pause/menu owners may handle the event before gameplay input receives it.
 		if component.elapsed > 0.0: component.cancel()
 		restore()
 		return
-	if component.elapsed < component.look_after:
+	if component.elapsed < component.fade_after:
 		restore()
 		return
 	if not component.eligible():
@@ -41,7 +42,7 @@ func _node_added(node: Node) -> void:
 func _include(node: Node) -> void:
 	if not watching or not is_instance_valid(node) or not node is CanvasLayer or not world.is_ancestor_of(node): return
 	var layer := node as CanvasLayer
-	if layer.name == "GameMenu" or layer.layer < 0: return
+	if layer.name in ["GameMenu", "PhotoMode"] or layer.layer < 0: return
 	if not layers.has(layer): layers.append(layer)
 	RenderingServer.canvas_set_modulate(layer.get_canvas(),Color(1,1,1,opacity))
 

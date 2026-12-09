@@ -5,10 +5,11 @@ func _initialize() -> void:
 func check(value: bool, message: String) -> void:
 	if not value: failures.append(message); push_error(message)
 func capture(label: String) -> void:
-	if DisplayServer.get_name() == "headless": return
+	var output := OS.get_environment("TLM_DOCUMENT_REVIEW")
+	if DisplayServer.get_name() == "headless" or output.is_empty(): return
 	await process_frame
-	RenderingServer.force_draw(false)
-	var path := "res://docs/world/captures/document_"+label+".png"
+	await RenderingServer.frame_post_draw
+	var path := output.path_join("document_"+label+".png")
 	check(root.get_texture().get_image().save_png(path)==OK,"Capture "+label)
 func run() -> void:
 	var world: Node3D = load("res://world/suryagarh/suryagarh_world.tscn").instantiate()
@@ -72,7 +73,12 @@ func run() -> void:
 	await capture("wall_lift")
 	await create_timer(.9).timeout
 	check(scroll.opening and notice.reading,"Notice reading")
-	await capture("notice_cards")
+	check(root.get_camera_3d()==motion.reading_camera and not scroll.content.visible,"Notice uses the held page camera")
+	check(not motion.arm_proxies.is_empty() and not motion.body_layers.is_empty(),"Camera has dedicated hands and forearms")
+	for mesh in motion.body_layers:
+		check((motion.reading_camera.cull_mask & mesh.layers)==0,"Reading camera excludes world body")
+	check(motion.ink.text.contains(notice.message.get_slice(" ",0)),"Notice text is printed on the held page")
+	await capture("held_notice")
 	scroll.hide()
 	camera.global_position = actor.global_position + Vector3(1.8,1.1,.5)
 	camera.look_at(motion.global_position)
@@ -83,6 +89,7 @@ func run() -> void:
 		var gap := palm.distance_to(motion.edge_targets[side])
 		print("DOCUMENT PALM ",side," gap=",gap)
 		check(gap<.02,"Reading palm contact "+side)
+	camera.make_current()
 	await capture("hand_contact")
 	scroll.show()
 	camera.global_position = actor.global_position + Vector3(1.2,1.4,1.9)
@@ -126,24 +133,48 @@ func run() -> void:
 	await capture("narrow")
 	scroll.set_open(false)
 	await create_timer(1.0).timeout
-	if DisplayServer.get_name() != "headless":
-		root.size = Vector2i(1280,720)
-		root.content_scale_size = Vector2i(1280,720)
-		for i in 3: await process_frame
-		camera.global_position = actor.global_position + Vector3(1.0,.85,.10)
-		camera.look_at(actor.global_position + Vector3(0,.55,-.2))
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://document_review_frames"))
-		scroll.set_open(true)
-		var times: Array[int] = []
-		for i in 40:
-			if i == 23: scroll.set_open(false)
-			await create_timer(1.0/15.0).timeout
-			await process_frame
-			RenderingServer.force_draw(false)
-			times.append(Time.get_ticks_usec())
-			root.get_texture().get_image().save_png("user://document_review_frames/%03d.png" % i)
-		var timing := FileAccess.open("user://document_review_frames/times.json",FileAccess.WRITE)
-		timing.store_string(JSON.stringify(times))
+	key.shift_pressed = true
+	scroll._input(key)
+	await create_timer(1.2).timeout
+	check(scroll.opening and motion.held_page and not scroll.content.visible,"Shift+O opens a physical task sheet")
+	check(root.get_camera_3d()==motion.reading_camera and motion.ink.text.begins_with("Things to do"),"Task sheet uses the reading camera and ink")
+	await capture("held_task")
+	var close_key := InputEventKey.new()
+	close_key.keycode = KEY_ESCAPE
+	close_key.pressed = true
+	scroll._input(close_key)
+	await create_timer(1.0).timeout
+	check(root.get_camera_3d()==camera and not actor.get_meta("document_busy",true),"Close restores the camera and releases the lock")
+	var jobs := world.get_node("ErrandSystem")
+	jobs.open_panel("board")
+	await create_timer(1.0).timeout
+	check(scroll.opening and motion.held_page and not scroll.pages.is_empty(),"Work board uses the handheld reader")
+	if scroll.opening and not scroll.pages.is_empty():
+		var control := InputEventKey.new()
+		control.pressed = true
+		control.keycode = KEY_Z
+		scroll._input(control)
+		check(motion.zoomed,"Reader zoom")
+		control.keycode = KEY_R
+		scroll._input(control)
+		check(scroll.transcript_panel.visible,"Reader transcript")
+		control.keycode = KEY_R
+		scroll._input(control)
+		if scroll.pages[0].has("back"):
+			control.keycode = KEY_F
+			scroll._input(control)
+			check(scroll.reverse and motion.ink.text.contains("Payment"),"Work sheet reverse shows wage")
+		if scroll.pages.size()>1:
+			control.keycode = KEY_RIGHT
+			scroll._input(control)
+			check(scroll.page_index==1 and not scroll.reverse,"Next selects the next work sheet")
+			control.keycode = KEY_LEFT
+			scroll._input(control)
+			check(scroll.page_index==0,"Previous returns to the first work sheet")
+		await capture("held_work")
+		scroll.set_open(false)
+	await create_timer(1.0).timeout
+	check(motion.body_layers.is_empty(),"World character layers restored")
 	print("DOCUMENT READING: ", "PASS" if failures.is_empty() else "FAIL", " | cards, unroll, remove/repost, recovery, weapon, redraw, narrow layout")
 	watchdog.timeout.disconnect(on_timeout)
 	world.queue_free()

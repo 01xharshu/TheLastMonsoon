@@ -1,5 +1,6 @@
 extends Node
 ## Terrain-following resident travel with swept collision and independent cadence.
+const RouteBudget = preload("res://systems/simulation_budget.gd")
 var actor: Node3D
 var route: Array[Vector2]=[]
 var goal := 1
@@ -20,17 +21,37 @@ var turn_angle:=0.0
 var current_speed:=0.0
 var pace_scale:=1.0
 var turn_in_place:=false
+var route_viewer: Node3D
+var route_elapsed := 0.0
 
 func _ready() -> void:
 	var world:Node=preload("res://systems/world_context.gd").find_world(actor)
 	clock = world.get_node_or_null("GameTimeSystem") if world!=null else null
+	route_viewer = world.get_node_or_null("Player") if world!=null else null
 
 func configure(person: Node3D, points: Array[Vector2], offset: float) -> void:
 	actor=person;route=points;initial_wait=offset;wait=offset
 	actor.set_process(false)
 	for side in ["l","r"]:ankle_offsets[side]=actor.foot_plant.ankle_height[side]-actor.global_position.y
 
-func _physics_process(delta: float) -> void: tick(delta)
+func _physics_process(delta: float) -> void:
+	if paused or actor.get_meta("dead",false) or actor.get_meta("civilian_reacting",false) or actor.get_meta("defending",false):
+		route_elapsed = 0.0
+		return
+	var essential: bool = actor.get_meta("mission_active", false) or actor.get_meta("player_conversation", false)
+	var interval := RouteBudget.interval(actor, route_viewer, essential)
+	if interval == 0.0:
+		# Resume responsive movement immediately when the player approaches.
+		route_elapsed = 0.0
+		tick(delta)
+		return
+	route_elapsed += delta
+	if route_elapsed < interval: return
+	# Preserve the route clock, with swept movement bounded to short substeps.
+	while route_elapsed > 0.0001:
+		var step := minf(0.1, route_elapsed)
+		route_elapsed -= step
+		tick(step)
 
 func tick(delta: float) -> void:
 	if actor.get_meta("civilian_reacting",false) or actor.get_meta("defending",false):return

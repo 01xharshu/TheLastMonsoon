@@ -56,7 +56,7 @@ func impact(relative_speed: float, other: Node3D) -> void:
 	actor.set_meta("civilian_reacting",true)
 	source=other;age=0;safe_age=0
 	state="fall" if relative_speed>=5.5 else "stumble"
-	actor.combat_react("fall" if state=="fall" else "hit")
+	actor.combat_react("fall" if state=="fall" else "hit", false)
 	set_physics_process(true)
 
 func receive_navigation(route: Array[Vector3], goal: Vector3) -> void:

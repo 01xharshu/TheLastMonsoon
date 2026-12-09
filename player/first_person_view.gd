@@ -30,22 +30,33 @@ func setup(character: Node3D) -> void:
 	process_priority = 12
 
 func _keep_arms(node: MeshInstance3D) -> void:
-	if node.skin == null:
+	var mesh := arm_mesh(node)
+	if mesh == null:
 		node.hide()
 		return
+	node.mesh = mesh
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	arm_mesh_count += 1
+
+static func arm_mesh(node: MeshInstance3D, include_forearms := true) -> ArrayMesh:
+	if node.skin == null:
+		return null
 	var arm_binds: Dictionary = {}
 	for i in node.skin.get_bind_count():
 		var bone := String(node.skin.get_bind_name(i))
-		if bone.begins_with("lowerarm_") or bone.begins_with("hand_") or bone.begins_with("thumb_") or bone.begins_with("index_") or bone.begins_with("middle_") or bone.begins_with("ring_") or bone.begins_with("pinky_"):
+		if (include_forearms and bone.begins_with("lowerarm_")) or bone.begins_with("hand_") or bone.begins_with("thumb_") or bone.begins_with("index_") or bone.begins_with("middle_") or bone.begins_with("ring_") or bone.begins_with("pinky_"):
 			arm_binds[i] = true
 	var mesh := ArrayMesh.new()
 	for surface in node.mesh.get_surface_count():
 		var arrays := node.mesh.surface_get_arrays(surface)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+		if arrays[Mesh.ARRAY_WEIGHTS] == null or arrays[Mesh.ARRAY_BONES] == null:
+			continue
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-		if weights.is_empty(): continue
+		if weights.is_empty():
+			continue
 		var count: int = weights.size() / vertices.size()
 		var keep := PackedByteArray()
 		keep.resize(vertices.size())
@@ -65,12 +76,7 @@ func _keep_arms(node: MeshInstance3D) -> void:
 		var flags := Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS if count == 8 else 0
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, node.get_active_material(surface))
-	if mesh.get_surface_count() == 0:
-		node.hide()
-	else:
-		node.mesh = mesh
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		arm_mesh_count += 1
+	return mesh if mesh.get_surface_count() > 0 else null
 
 func _process(_delta: float) -> void:
 	if not visible or skeleton == null: return

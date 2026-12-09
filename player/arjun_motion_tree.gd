@@ -4,6 +4,16 @@ extends AnimationTree
 
 ## Optional clips baked to the existing skeleton and AnimationPlayer root.
 @export var retargeted_locomotion: AnimationLibrary
+var retargeted_parkour: AnimationLibrary
+# Normalized source poses used by the collision-driven phase blend spaces.
+const PARKOUR_PHASES := {
+	"jump_rise": ["ledge_launch", 0.72], "load": ["ledge_launch", 0.30],
+	"leap": ["ledge_flight", 0.45], "reach": ["ledge_ascent", 0.16],
+	"catch": ["ledge_ascent", 0.22], "hang": ["ledge_ascent", 0.27],
+	"pull_left": ["ledge_ascent", 0.36], "pull_right": ["ledge_ascent", 0.43],
+	"mantle": ["ledge_ascent", 0.52], "mantle_press": ["ledge_ascent", 0.60],
+	"mantle_step": ["ledge_ascent", 0.74], "recover": ["ledge_ascent", 0.96],
+}
 var retargeted_melee: AnimationLibrary
 var guard_blend := 0.0
 
@@ -339,6 +349,13 @@ func _climb_pose_clip(rig: Skeleton3D, idle: Animation, beat: String) -> Animati
 		"jump_fall": {"spine_01":Vector3(.08,0,0), "thigh_l":Vector3(-.18,0,0), "thigh_r":Vector3(-.12,0,0), "calf_l":Vector3(.30,0,0), "calf_r":Vector3(.25,0,0), "upperarm_l":Vector3(-.18,0,-.25), "upperarm_r":Vector3(-.18,0,.25), "lowerarm_l":Vector3(-.35,0,0), "lowerarm_r":Vector3(-.35,0,0)},
 		"recover": {}
 	}
+	var authored: Animation
+	var source_time := 0.0
+	if retargeted_parkour != null and PARKOUR_PHASES.has(beat):
+		var sample: Array = PARKOUR_PHASES[beat]
+		if retargeted_parkour.has_animation(sample[0]):
+			authored = retargeted_parkour.get_animation(sample[0])
+			source_time = authored.length * float(sample[1])
 	var angles: Dictionary = poses[beat]
 	for bone in ["pelvis","spine_01","spine_02","head","upperarm_l","upperarm_r","lowerarm_l","lowerarm_r","thigh_l","thigh_r","calf_l","calf_r","foot_l","foot_r"]:
 		var index := rig.find_bone(bone)
@@ -351,6 +368,11 @@ func _climb_pose_clip(rig: Skeleton3D, idle: Animation, beat: String) -> Animati
 		var axes := rig.get_bone_global_rest(index).basis.orthonormalized().inverse()
 		var angle: Vector3 = angles.get(bone, Vector3.ZERO)
 		var rotation := base * Quaternion(axes * Vector3.RIGHT, angle.x) * Quaternion(axes * Vector3.UP, angle.y) * Quaternion(axes * Vector3.BACK, angle.z)
+		if authored != null:
+			var source_track := authored.find_track(path, Animation.TYPE_ROTATION_3D)
+			if source_track >= 0:
+				# Retain the controller's alternating contact side and mantle clearance.
+				rotation = rotation.slerp(authored.rotation_track_interpolate(source_track, source_time), 0.38)
 		clip.rotation_track_insert_key(track, 0.0, rotation)
 		clip.rotation_track_insert_key(track, clip.length, rotation)
 	return clip
@@ -415,7 +437,7 @@ func _walk_clip(skeleton: Skeleton3D, idle: Animation, running := false) -> Anim
 		var left := cos(cycle)
 		var right := -left
 		var stride := 0.80 if running else 0.52
-		var knee := 1.05 if running else 0.72
+		var knee := 1.05 if running else 0.58
 		var arm_swing := 0.72 if running else 0.30
 		# The swing leg folds more during recovery, then opens before landing.
 		# Keep the support leg softly bent instead of snapping straight.

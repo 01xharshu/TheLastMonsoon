@@ -12,6 +12,10 @@ Community additions: 28 residents spread across a college reading room, a refres
 
 Historical scope: the setting is 1857. Calcutta University was established in January 1857 ([official university history](https://caluniv.ac.in/about/about.html)); Hindu College became Presidency College in 1855 ([official Presidency history](https://www.presiuniv.ac.in/web/presidency_history.php)). These additions are fictional local discussion places, not a claim that the later College Street Coffee House existed here in 1857.
 
+## Selective dialogue coverage
+
+In the senior officer’s chamber, Arjun’s first question about Dev uses a single over-the-shoulder cut from behind the seated officer. The next line returns to the scene’s reverse coverage. In the hideout briefing, Mangal’s first line keeps Arjun’s shoulder in the right foreground. His explanation of the plan cuts closer to his face, then the rifle instruction returns to the wider dialogue framing.
+
 ## Verification and remaining review
 
 Reusable isolated physical test: `tools/world/validate_dev_story.gd`. Actual sword/spear/dagger body contacts, airborne attacks, all three existing paired Q knockouts, safe cinematic skip/checkpoint, pose graph and nonlethal training PASS. Main-world route: `tools/world/review_dev_story.gd` verifies real morning release, actual horse boarding, cinematic station approach, recovery/farm marker and save/load. Native natural main-world run reached DEV STORY WORLD: PASS, but also emitted concurrent city_street_journey parse/new errors and a Metal fence timeout. This is story-route evidence, not clean whole-game or FPS approval. Chamber pixels were inspected; gameplay HUD leakage was then fixed. A later rerun exposed concurrent opening timing changes (automatic dawn rise/walk-out plus onboarding); after adapting the fixture, the latest full-world headless run passed gate triggering, recovery, farm marker and save/load without reported script errors. Latest presentation changes still require native motion/contact review, especially collar fingers, guard contact, collapse/rise, cup contact, teaching grips and seated cloth.

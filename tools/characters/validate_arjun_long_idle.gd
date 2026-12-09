@@ -122,7 +122,8 @@ func _run() -> void:
 	ui_layer.add_child(button)
 	var clicks := {"count":0}
 	button.pressed.connect(func(): clicks.count += 1)
-	idle.elapsed = idle.look_after+.01
+	idle.elapsed = idle.fade_after+.01
+	idle.action = "look"
 	await create_timer(idle.ui_fade_seconds+.15).timeout
 	check(idle.idle_ui.opacity < .01 and idle.idle_ui.layers.has(ui_layer),"Idle fades gameplay canvases")
 	check(button.visible and not button.disabled and pulse_label.modulate == Color(.7,.8,.9,.6),"Fade preserves button state and local tutorial/pulse alpha")
@@ -131,7 +132,8 @@ func _run() -> void:
 	tiny_mouse.relative = Vector2(.1,0)
 	root.push_input(tiny_mouse)
 	check(idle.idle_ui.opacity == 1 and idle.elapsed == 0,"Any mouse motion restores UI immediately")
-	idle.elapsed = idle.look_after+.01
+	idle.elapsed = idle.fade_after+.01
+	idle.action = "look"
 	await create_timer(idle.ui_fade_seconds+.15).timeout
 	var press_key := InputEventKey.new()
 	press_key.pressed = true
@@ -141,7 +143,8 @@ func _run() -> void:
 	var key_release := press_key.duplicate() as InputEventKey
 	key_release.pressed = false
 	root.push_input(key_release)
-	idle.elapsed = idle.look_after+.01
+	idle.elapsed = idle.fade_after+.01
+	idle.action = "look"
 	await create_timer(idle.ui_fade_seconds+.15).timeout
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var click := InputEventMouseButton.new()
